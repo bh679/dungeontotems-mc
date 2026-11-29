@@ -88,6 +88,21 @@ public final class RuleCurses {
         broke(mob, Curse.RESTRAINT, TotemRegistries.BROKEN_RESTRAINT);
     }
 
+    /** Whether eating {@code food} would break a rule {@code eater} is under (the Melon Diet). */
+    public static boolean forbidsEating(LivingEntity eater, ItemStack food) {
+        return breaksMelonDiet(food, eater) && dieting(eater);
+    }
+
+    /** Whether opening a chest, barrel or ender chest would break a rule {@code opener} is under (Restraint). */
+    public static boolean forbidsOpeningContainers(LivingEntity opener) {
+        return HeldCurses.heldTotem(opener, Curse.RESTRAINT) != null || opener.hasEffect(TotemRegistries.RESTRAINED);
+    }
+
+    /** Whether hurting anything would break a rule {@code attacker} is under (the Vow of Peace). */
+    public static boolean forbidsHurting(LivingEntity attacker) {
+        return HeldCurses.heldTotem(attacker, Curse.PACIFISM) != null || attacker.hasEffect(TotemRegistries.VOW_OF_PEACE);
+    }
+
     /** Under the melon diet: holding its totem, or cursed with it. */
     static boolean dieting(LivingEntity player) {
         return HeldCurses.heldTotem(player, Curse.MELON_DIET) != null || player.hasEffect(TotemRegistries.MELON_DIET);

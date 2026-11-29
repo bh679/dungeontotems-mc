@@ -62,10 +62,14 @@ public final class DeadlineCurses {
 
     @SubscribeEvent
     public static void onFinishUsing(LivingEntityUseItemEvent.Finish event) {
-        LivingEntity player = event.getEntity();
-        if (!games.brennan.dungeontotems.TotemUsers.uses(player) || !player.hasEffect(TotemRegistries.ZOMBIFIED)) return;
-        if (isGoldenApple(event.getItem()) && player.hasEffect(MobEffects.WEAKNESS)) {
-            cure(player, TotemRegistries.ZOMBIFIED, "zombified");
+        if (games.brennan.dungeontotems.TotemUsers.uses(event.getEntity())) ate(event.getEntity(), event.getItem());
+    }
+
+    /** {@code eater} ate {@code food}: a golden apple with Weakness cures Zombified (a mob's meal via {@code DungeonTotemsApi#ate}). */
+    public static void ate(LivingEntity eater, ItemStack food) {
+        if (!eater.hasEffect(TotemRegistries.ZOMBIFIED)) return;
+        if (isGoldenApple(food) && eater.hasEffect(MobEffects.WEAKNESS)) {
+            cure(eater, TotemRegistries.ZOMBIFIED, "zombified");
         }
     }
 

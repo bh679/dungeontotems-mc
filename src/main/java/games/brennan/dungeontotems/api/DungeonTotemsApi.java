@@ -18,7 +18,8 @@ import java.util.Optional;
  * <p>Dungeon Train sets the {@link RescueTarget} so the Void Totem lands you back on the train, and the
  * {@link MobRescueTarget} for the mobs that use totems ({@code #dungeontotems:uses_totems}). A mob mod
  * reports what its mobs do that a curse's rule cares about: {@link #gave}, {@link #openedContainer},
- * {@link #ate}. Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
+ * {@link #ate}, and asks which a rule forbids ({@link #forbidsEating}, {@link #forbidsOpeningContainers},
+ * {@link #forbidsHurting}) so its mobs can keep them. Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
  */
 public final class DungeonTotemsApi {
 
@@ -80,10 +81,30 @@ public final class DungeonTotemsApi {
     }
 
     /**
-     * {@code mob} ate {@code food}. Only for eating that does not go through {@code startUsingItem}:
+     * Whether a rule {@code entity} is under forbids eating {@code food} (the Melon Diet), so a mob mod
+     * can have its mob keep the rule rather than break it.
+     */
+    public static boolean forbidsEating(LivingEntity entity, ItemStack food) {
+        return RuleCurses.forbidsEating(entity, food);
+    }
+
+    /** Whether a rule {@code entity} is under forbids opening chests, barrels and ender chests (Restraint). */
+    public static boolean forbidsOpeningContainers(LivingEntity entity) {
+        return RuleCurses.forbidsOpeningContainers(entity);
+    }
+
+    /** Whether a rule {@code entity} is under forbids hurting anything (the Vow of Peace). */
+    public static boolean forbidsHurting(LivingEntity entity) {
+        return RuleCurses.forbidsHurting(entity);
+    }
+
+    /**
+     * {@code mob} ate {@code food}: the Melon Diet's rule, and Zombified's golden-apple cure. Only for eating that does not go through {@code startUsingItem}:
      * that is already seen (its {@code LivingEntityUseItemEvent.Finish}).
      */
     public static void ate(LivingEntity mob, ItemStack food) {
-        if (TotemUsers.isMob(mob)) RuleCurses.ate(mob, food);
+        if (!TotemUsers.isMob(mob)) return;
+        RuleCurses.ate(mob, food);
+        games.brennan.dungeontotems.curse.DeadlineCurses.ate(mob, food);
     }
 }

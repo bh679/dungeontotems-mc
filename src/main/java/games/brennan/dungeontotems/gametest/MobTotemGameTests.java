@@ -129,6 +129,33 @@ public final class MobTotemGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY)
+    public static void zombifiedMobIsCuredByAGoldenApple(GameTestHelper helper) {
+        Mob mob = holding(helper, EntityType.ZOMBIE, Curse.ZOMBIFIED);
+        mob.hurt(mob.damageSources().generic(), LETHAL);
+        check(helper, mob.hasEffect(TotemRegistries.ZOMBIFIED), "zombified after the save");
+        DungeonTotemsApi.ate(mob, new ItemStack(Items.GOLDEN_APPLE));
+        check(helper, mob.hasEffect(TotemRegistries.ZOMBIFIED), "no cure without Weakness");
+        mob.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200));
+        DungeonTotemsApi.ate(mob, new ItemStack(Items.GOLDEN_APPLE));
+        check(helper, !mob.hasEffect(TotemRegistries.ZOMBIFIED), "Weakness, then a golden apple, cures it");
+        check(helper, Morphs.formOf(mob).isEmpty(), "and it looks like itself again");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void rulesAMobIsUnderAreReported(GameTestHelper helper) {
+        Mob dieting = holding(helper, EntityType.ZOMBIE, Curse.MELON_DIET);
+        check(helper, DungeonTotemsApi.forbidsEating(dieting, new ItemStack(Items.BREAD)), "no bread on the diet");
+        check(helper, !DungeonTotemsApi.forbidsEating(dieting, new ItemStack(Items.MELON_SLICE)), "melon is fine");
+        Mob restrained = holding(helper, EntityType.ZOMBIE, Curse.RESTRAINT);
+        check(helper, DungeonTotemsApi.forbidsOpeningContainers(restrained), "no chests under Restraint");
+        Mob peaceful = holding(helper, EntityType.ZOMBIE, Curse.PACIFISM);
+        check(helper, DungeonTotemsApi.forbidsHurting(peaceful), "no hurting under the Vow of Peace");
+        check(helper, !DungeonTotemsApi.forbidsHurting(restrained), "Restraint allows a fight");
+        helper.succeed();
+    }
+
     private static Mob holding(GameTestHelper helper, EntityType<? extends Mob> type, Curse curse) {
         TotemUsers.useForTests(EntityType.ZOMBIE);
         Mob mob = helper.spawn(type, AT);
