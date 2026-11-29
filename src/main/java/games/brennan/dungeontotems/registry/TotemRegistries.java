@@ -118,6 +118,10 @@ public final class TotemRegistries {
     public static final TagKey<EntityType<?>> HUNTS_ZOMBIE_PLAYERS =
         TagKey.create(Registries.ENTITY_TYPE, DungeonTotems.id("hunts_zombie_players"));
 
+    /** Mobs Dungeon Totems save and curse as they do players (PlayerMob's player mobs); see {@code TotemUsers}. */
+    public static final TagKey<EntityType<?>> USES_TOTEMS =
+        TagKey.create(Registries.ENTITY_TYPE, DungeonTotems.id("uses_totems"));
+
     /** Forms that fly: always airborne, no walking or jumping (see {@code morph/MorphFlight}). */
     public static final TagKey<EntityType<?>> FLYING_FORMS =
         TagKey.create(Registries.ENTITY_TYPE, DungeonTotems.id("flying_forms"));

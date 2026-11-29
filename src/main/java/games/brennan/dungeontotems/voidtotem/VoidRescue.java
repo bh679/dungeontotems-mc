@@ -7,6 +7,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -43,16 +45,16 @@ public final class VoidRescue {
 
     private VoidRescue() {}
 
-    public static void rescue(ServerPlayer player) {
+    public static void rescue(LivingEntity player) {
+        if (!(player.level() instanceof ServerLevel level)) return;
         Vec3 from = player.position();
-        ServerLevel level = player.serverLevel();
         ServerLevel toLevel = level;
         Vec3 to = DungeonTotemsApi.rescueTarget(player).orElse(null);
         boolean hop = to == null;
 
         if (hop) {
             SafeSpot spot = LAST_SAFE.get(player.getUUID());
-            ServerLevel spotLevel = spot == null ? null : player.server.getLevel(spot.dimension());
+            ServerLevel spotLevel = spot == null ? null : level.getServer().getLevel(spot.dimension());
             if (spotLevel != null) {
                 toLevel = spotLevel;
                 to = spot.pos();
@@ -65,7 +67,7 @@ public final class VoidRescue {
 
         level.playSound(null, from.x, from.y, from.z, SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
         player.stopRiding();
-        player.teleportTo(toLevel, to.x, to.y, to.z, player.getYRot(), player.getXRot());
+        teleport(player, toLevel, to);
         if (hop) hopNearby(player, toLevel);
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
@@ -73,8 +75,17 @@ public final class VoidRescue {
         toLevel.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
     }
 
+    /** Moves {@code entity} to {@code to} in {@code toLevel}, keeping its facing. */
+    private static void teleport(LivingEntity entity, ServerLevel toLevel, Vec3 to) {
+        if (entity instanceof ServerPlayer player) {
+            player.teleportTo(toLevel, to.x, to.y, to.z, player.getYRot(), player.getXRot());
+        } else {
+            entity.teleportTo(toLevel, to.x, to.y, to.z, java.util.Set.of(), entity.getYRot(), entity.getXRot());
+        }
+    }
+
     /** A chorus fruit's random hop from where the player now stands; stays put if no try lands. */
-    private static void hopNearby(ServerPlayer player, ServerLevel level) {
+    private static void hopNearby(LivingEntity player, ServerLevel level) {
         int floor = level.getMinBuildHeight();
         int ceiling = floor + level.getLogicalHeight() - 1;
         for (int i = 0; i < HOP_TRIES; i++) {
@@ -93,12 +104,22 @@ public final class VoidRescue {
     /** Remembers where the player last stood on solid ground, once a second. */
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getEntity() instanceof ServerPlayer player) track(player);
+    }
+
+    /** Remembers {@code player}'s last solid ground (a mob's from {@code MobCurseTicks}). */
+    public static void track(LivingEntity player) {
         if (player.tickCount % TRACK_EVERY_TICKS != 0) return;
         if (!player.onGround() || player.isPassenger() || player.isInLiquid()) return;
         BlockPos below = player.blockPosition().below();
         if (!player.level().getBlockState(below).isFaceSturdy(player.level(), below, Direction.UP)) return;
         LAST_SAFE.put(player.getUUID(), new SafeSpot(player.level().dimension(), player.position()));
+    }
+
+    /** A mob's safe spot goes when the mob does (a player's on logout, below). */
+    @SubscribeEvent
+    public static void onLeave(EntityLeaveLevelEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer)) LAST_SAFE.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent

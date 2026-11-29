@@ -36,6 +36,9 @@ import java.util.function.ToIntFunction;
  * The morph engine shared by the Morphing and Zombified totems: a player's form is an entity type
  * kept in {@link TotemRegistries#FORM}. It drives their stats (here), hitbox and mob reactions
  * ({@link MorphEvents}) and how everyone sees them (client {@code MorphRenderer}).
+ *
+ * <p>A mob that uses totems ({@code TotemUsers}) gets a form too: its stats, hitbox, mob reactions and
+ * look. What a player steers (flight, the form's attacks and moves, water life) stays a player's.</p>
  */
 public final class Morphs {
 
@@ -64,28 +67,30 @@ public final class Morphs {
      * when none fits and they stay a player.
      */
     @Nullable
-    public static EntityType<?> startRandomMorph(ServerPlayer player) {
+    public static EntityType<?> startRandomMorph(LivingEntity player) {
         MorphForm.Pool pool = poolFor(player);
         List<EntityType<?>> fitting = fitting(player, pool);
         if (fitting.isEmpty() && pool != MorphForm.Pool.LAND) fitting = fitting(player, MorphForm.Pool.LAND);
         if (fitting.isEmpty()) {
-            DungeonTotems.LOGGER.debug("No morph fits around {}; staying a player", player.getScoreboardName());
+            DungeonTotems.LOGGER.debug("No morph fits around {}; staying as it is", player.getScoreboardName());
             return null;
         }
         EntityType<?> form = pick(fitting, Morphs::weightOf, player.getRandom());
         setForm(player, form);
-        TotemTriggers.BECAME_FORM.get().trigger(player, BuiltInRegistries.ENTITY_TYPE.getKey(form).toString());
+        if (player instanceof ServerPlayer sp) {
+            TotemTriggers.BECAME_FORM.get().trigger(sp, BuiltInRegistries.ENTITY_TYPE.getKey(form).toString());
+        }
         return form;
     }
 
-    static MorphForm.Pool poolFor(Player player) {
+    static MorphForm.Pool poolFor(LivingEntity player) {
         if (player.isInLava()) return MorphForm.Pool.LAVA;
         if (player.isEyeInFluid(FluidTags.WATER)) return MorphForm.Pool.WATER;
         return MorphForm.Pool.LAND;
     }
 
     /** The pool's forms with weight above 0 that fit around the player. */
-    private static List<EntityType<?>> fitting(ServerPlayer player, MorphForm.Pool pool) {
+    private static List<EntityType<?>> fitting(LivingEntity player, MorphForm.Pool pool) {
         List<EntityType<?>> fitting = new ArrayList<>();
         BuiltInRegistries.ENTITY_TYPE.getDataMap(MorphForm.DATA_MAP).forEach((key, form) -> {
             if (form.pool() != pool || form.weight() <= 0) return;
@@ -116,7 +121,7 @@ public final class Morphs {
     }
 
     /** Called when the Morphed or Zombified curse ends: falls back to whichever is still running. */
-    public static void onCurseEnded(ServerPlayer player, Holder<MobEffect> ending) {
+    public static void onCurseEnded(LivingEntity player, Holder<MobEffect> ending) {
         boolean zombified = !ending.is(TotemRegistries.ZOMBIFIED) && player.hasEffect(TotemRegistries.ZOMBIFIED);
         boolean morphed = !ending.is(TotemRegistries.MORPHED) && player.hasEffect(TotemRegistries.MORPHED);
         if (zombified) setForm(player, EntityType.ZOMBIE);
@@ -125,24 +130,27 @@ public final class Morphs {
     }
 
     /** Sets (or with null, clears) the player's form, then re-applies stats, hitbox and sync. */
-    public static void setForm(ServerPlayer player, @Nullable EntityType<?> type) {
-        EntityType<?> previous = formOf(player).orElse(null);
+    public static void setForm(LivingEntity entity, @Nullable EntityType<?> type) {
+        EntityType<?> previous = formOf(entity).orElse(null);
         String id = type == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
-        player.setData(TotemRegistries.FORM, id);
-        applyStats(player, type);
-        player.refreshDimensions();
-        if (type != null) dropMonsterAggro(player);
-        FormTimers.onFormChanged(player);
-        MorphFlight.onFormChanged(player, previous, type);
-        FormAttacks.onFormChanged(player, type);
-        FormTraits.onFormChanged(player, type);
-        FormUse.onFormChanged(player, type);
-        WaterLife.onFormChanged(player);
+        entity.setData(TotemRegistries.FORM, id);
+        applyStats(entity, type);
+        entity.refreshDimensions();
+        if (type != null) dropMonsterAggro(entity);
+        if (entity instanceof ServerPlayer player) {
+            FormTimers.onFormChanged(player);
+            MorphFlight.onFormChanged(player, previous, type);
+            FormAttacks.onFormChanged(player, type);
+            FormTraits.onFormChanged(player, type);
+            FormUse.onFormChanged(player, type);
+            WaterLife.onFormChanged(player);
+        }
+        LivingEntity player = entity;
         TotemNetwork.sendToTrackingAndSelf(player, new MorphSyncPayload(player.getId(), id));
     }
 
     /** The player's current form, if any. Safe on both sides and during entity construction. */
-    public static Optional<EntityType<?>> formOf(Player player) {
+    public static Optional<EntityType<?>> formOf(LivingEntity player) {
         if (!player.hasData(TotemRegistries.FORM)) return Optional.empty();
         String id = player.getData(TotemRegistries.FORM);
         if (id.isEmpty()) return Optional.empty();
@@ -152,7 +160,7 @@ public final class Morphs {
 
     /** Re-applies stat modifiers for the stored form (they are transient, so a relog needs this). */
     @SuppressWarnings("unchecked")
-    static void applyStats(Player player, @Nullable EntityType<?> type) {
+    static void applyStats(LivingEntity player, @Nullable EntityType<?> type) {
         clear(player, Attributes.MAX_HEALTH, MAX_HEALTH_ID);
         clear(player, Attributes.MOVEMENT_SPEED, SPEED_ID);
         clear(player, Attributes.ATTACK_DAMAGE, ATTACK_ID);
@@ -184,7 +192,7 @@ public final class Morphs {
         if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
     }
 
-    private static void add(Player player, AttributeSupplier mob, Holder<Attribute> attribute, ResourceLocation id,
+    private static void add(LivingEntity player, AttributeSupplier mob, Holder<Attribute> attribute, ResourceLocation id,
                             DoubleUnaryOperator toAmount, AttributeModifier.Operation operation) {
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance == null || !mob.hasAttribute(attribute)) return;
@@ -193,18 +201,18 @@ public final class Morphs {
         instance.addTransientModifier(new AttributeModifier(id, amount, operation));
     }
 
-    private static void clear(Player player, Holder<Attribute> attribute, ResourceLocation id) {
+    private static void clear(LivingEntity player, Holder<Attribute> attribute, ResourceLocation id) {
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance != null) instance.removeModifier(id);
     }
 
-    private static boolean fits(ServerPlayer player, EntityType<?> type) {
+    private static boolean fits(LivingEntity player, EntityType<?> type) {
         AABB box = type.getDimensions().makeBoundingBox(player.position());
         return player.level().noCollision(player, box);
     }
 
     /** Monsters already chasing the player lose interest; {@link MorphEvents} stops new ones. */
-    private static void dropMonsterAggro(ServerPlayer player) {
+    private static void dropMonsterAggro(LivingEntity player) {
         AABB area = player.getBoundingBox().inflate(AGGRO_DROP_RADIUS);
         for (Mob mob : player.level().getEntitiesOfClass(Mob.class, area, m -> m.getTarget() == player)) {
             if (MorphEvents.ignoresMorphed(mob, player)) mob.setTarget(null);

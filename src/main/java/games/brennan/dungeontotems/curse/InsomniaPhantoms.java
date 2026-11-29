@@ -5,6 +5,7 @@ import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.DifficultyInstance;
@@ -53,7 +54,12 @@ public final class InsomniaPhantoms {
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !player.hasEffect(TotemRegistries.INSOMNIA)) return;
+        if (event.getEntity() instanceof ServerPlayer player) tick(player);
+    }
+
+    /** Counts down to the next try (a mob's from {@link MobCurseTicks}: phantoms come over it, for the players near it). */
+    static void tick(LivingEntity player) {
+        if (!player.hasEffect(TotemRegistries.INSOMNIA)) return;
         RandomSource random = player.getRandom();
         Integer next = NEXT_TRY.get(player.getUUID());
         if (next == null || next <= 1) {
@@ -66,10 +72,10 @@ public final class InsomniaPhantoms {
     }
 
     /** One vanilla-style try at spawning phantoms over {@code player}; returns how many spawned. */
-    public static int trySpawn(ServerPlayer player, RandomSource random) {
-        ServerLevel level = player.serverLevel();
+    public static int trySpawn(LivingEntity player, RandomSource random) {
+        if (!(player.level() instanceof ServerLevel level)) return 0;
         if (level.getDifficulty() == Difficulty.PEACEFUL || !level.getGameRules().getBoolean(GameRules.RULE_DOINSOMNIA)) return 0;
-        if (player.isSpectator() || player.isCreative()) return 0;
+        if (player instanceof ServerPlayer sp && (sp.isSpectator() || sp.isCreative())) return 0;
         return trySpawnAt(level, player.blockPosition(), random);
     }
 

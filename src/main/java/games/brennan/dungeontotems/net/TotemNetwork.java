@@ -1,7 +1,9 @@
 package games.brennan.dungeontotems.net;
 
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -55,13 +57,14 @@ public final class TotemNetwork {
     }
 
     /**
-     * Sends to {@code player} and everyone who can see them, skipping any connection without our
+     * Sends to {@code entity} (when a player) and everyone who can see it, skipping any connection without our
      * channel (a vanilla client, or a GameTest mock player): NeoForge throws on those.
      */
-    public static void sendToTrackingAndSelf(ServerPlayer player, CustomPacketPayload payload) {
-        sendTo(player, payload);
-        for (ServerPlayer watcher : player.serverLevel().getChunkSource().chunkMap.getPlayersWatching(player)) {
-            if (watcher != player) sendTo(watcher, payload);
+    public static void sendToTrackingAndSelf(Entity entity, CustomPacketPayload payload) {
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        if (entity instanceof ServerPlayer player) sendTo(player, payload);
+        for (ServerPlayer watcher : level.getChunkSource().chunkMap.getPlayersWatching(entity)) {
+            if (watcher != entity) sendTo(watcher, payload);
         }
     }
 

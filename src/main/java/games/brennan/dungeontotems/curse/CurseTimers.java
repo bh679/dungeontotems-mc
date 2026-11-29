@@ -8,7 +8,9 @@ import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import games.brennan.dungeontotems.TotemUsers;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -60,12 +62,12 @@ public final class CurseTimers {
     }
 
     /** A fresh Rage or Lonely curse: its timer starts full. */
-    public static void restart(ServerPlayer player, Curse curse) {
+    public static void restart(LivingEntity player, Curse curse) {
         if (curse.isTimed()) player.setData(last(curse), player.level().getGameTime());
     }
 
     /** You gave a gift: Lonely's timer starts again. */
-    public static void gift(ServerPlayer player) {
+    public static void gift(LivingEntity player) {
         player.setData(TotemRegistries.LAST_GIFT, player.level().getGameTime());
     }
 
@@ -73,7 +75,8 @@ public final class CurseTimers {
     @SubscribeEvent
     public static void onHit(LivingDamageEvent.Post event) {
         if (event.getNewDamage() <= 0.0F) return;
-        if (event.getSource().getEntity() instanceof ServerPlayer attacker && attacker != event.getEntity()) {
+        if (event.getSource().getEntity() instanceof LivingEntity attacker && attacker != event.getEntity()
+            && TotemUsers.uses(attacker)) {
             attacker.setData(TotemRegistries.LAST_HIT, attacker.level().getGameTime());
         }
     }
@@ -84,7 +87,13 @@ public final class CurseTimers {
         for (Curse curse : TIMED) tick(player, curse);
     }
 
-    private static void tick(ServerPlayer player, Curse curse) {
+    /** A mob that uses totems: the same timers, from {@link MobCurseTicks}. */
+    static void tick(LivingEntity mob) {
+        if (!mob.isAlive()) return;
+        for (Curse curse : TIMED) tick(mob, curse);
+    }
+
+    private static void tick(LivingEntity player, Curse curse) {
         MobEffectInstance instance = player.getEffect(curse.effect());
         if (instance == null) return;
         int total = seconds(curse, instance.getAmplifier()) * 20;
@@ -92,12 +101,12 @@ public final class CurseTimers {
         if (overdue >= 0 && overdue % damageInterval(curse) == 0) {
             player.hurt(damage(player, curse), DAMAGE);
         }
-        if (player.tickCount % SYNC_TICKS == 0) {
-            TotemNetwork.sendTo(player, new CurseTimerPayload(curse.name(), (int) Math.max(0, -overdue), total));
+        if (player instanceof ServerPlayer sp && player.tickCount % SYNC_TICKS == 0) {
+            TotemNetwork.sendTo(sp, new CurseTimerPayload(curse.name(), (int) Math.max(0, -overdue), total));
         }
     }
 
-    private static DamageSource damage(ServerPlayer player, Curse curse) {
+    private static DamageSource damage(LivingEntity player, Curse curse) {
         ResourceKey<DamageType> key = curse == Curse.RAGE ? TotemRegistries.RAGE_FAILED : TotemRegistries.LONELINESS;
         Holder<DamageType> type = player.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(key);
         return new DamageSource(type);

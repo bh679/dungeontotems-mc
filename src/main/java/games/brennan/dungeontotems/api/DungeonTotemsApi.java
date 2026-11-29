@@ -1,6 +1,12 @@
 package games.brennan.dungeontotems.api;
 
+import games.brennan.dungeontotems.TotemUsers;
+import games.brennan.dungeontotems.curse.CurseTimers;
+import games.brennan.dungeontotems.curse.RuleCurses;
+import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Objects;
@@ -9,8 +15,10 @@ import java.util.Optional;
 /**
  * What other mods may plug into Dungeon Totems.
  *
- * <p>Dungeon Train sets the {@link RescueTarget} so the Void Totem lands you back on the train.
- * Changing a signature here is a MAJOR version bump.</p>
+ * <p>Dungeon Train sets the {@link RescueTarget} so the Void Totem lands you back on the train, and the
+ * {@link MobRescueTarget} for the mobs that use totems ({@code #dungeontotems:uses_totems}). A mob mod
+ * reports what its mobs do that a curse's rule cares about: {@link #gave}, {@link #openedContainer},
+ * {@link #ate}. Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
  */
 public final class DungeonTotemsApi {
 
@@ -20,13 +28,25 @@ public final class DungeonTotemsApi {
         Optional<Vec3> find(ServerPlayer player);
     }
 
+    /** Where a Void Totem should put a mob that uses totems, in its current dimension. */
+    @FunctionalInterface
+    public interface MobRescueTarget {
+        Optional<Vec3> find(LivingEntity mob);
+    }
+
     private static volatile RescueTarget rescueTarget = player -> Optional.empty();
+    private static volatile MobRescueTarget mobRescueTarget = mob -> Optional.empty();
 
     private DungeonTotemsApi() {}
 
     /** Replaces the rescue target. With none set, the Void Totem uses the player's last safe ground. */
     public static void setRescueTarget(RescueTarget target) {
         rescueTarget = Objects.requireNonNull(target, "target");
+    }
+
+    /** Replaces the mobs' rescue target. With none set, the Void Totem uses the mob's last safe ground. */
+    public static void setMobRescueTarget(MobRescueTarget target) {
+        mobRescueTarget = Objects.requireNonNull(target, "target");
     }
 
     public static Optional<Vec3> rescueTarget(ServerPlayer player) {
@@ -36,5 +56,34 @@ public final class DungeonTotemsApi {
             games.brennan.dungeontotems.DungeonTotems.LOGGER.error("Void Totem rescue target failed", e);
             return Optional.empty();
         }
+    }
+
+    /** A player's target, or a mob's from the {@link MobRescueTarget}. */
+    public static Optional<Vec3> rescueTarget(LivingEntity entity) {
+        if (entity instanceof ServerPlayer player) return rescueTarget(player);
+        try {
+            return mobRescueTarget.find(entity);
+        } catch (RuntimeException e) {
+            games.brennan.dungeontotems.DungeonTotems.LOGGER.error("Void Totem mob rescue target failed", e);
+            return Optional.empty();
+        }
+    }
+
+    /** {@code mob} gave someone a gift: a Lonely (Generous) curse's timer starts again. */
+    public static void gave(LivingEntity mob) {
+        if (TotemUsers.isMob(mob) && mob.hasEffect(TotemRegistries.LONELY)) CurseTimers.gift(mob);
+    }
+
+    /** {@code mob} opened a chest, barrel or ender chest: that breaks Restraint's rule. */
+    public static void openedContainer(LivingEntity mob) {
+        if (TotemUsers.isMob(mob)) RuleCurses.openedContainer(mob);
+    }
+
+    /**
+     * {@code mob} ate {@code food}. Only for eating that does not go through {@code startUsingItem}:
+     * that is already seen (its {@code LivingEntityUseItemEvent.Finish}).
+     */
+    public static void ate(LivingEntity mob, ItemStack food) {
+        if (TotemUsers.isMob(mob)) RuleCurses.ate(mob, food);
     }
 }

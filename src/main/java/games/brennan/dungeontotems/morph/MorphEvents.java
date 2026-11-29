@@ -1,6 +1,7 @@
 package games.brennan.dungeontotems.morph;
 
 import games.brennan.dungeontotems.DungeonTotems;
+import games.brennan.dungeontotems.TotemUsers;
 import games.brennan.dungeontotems.net.MorphSyncPayload;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.core.BlockPos;
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -42,7 +44,7 @@ public final class MorphEvents {
     /** The form's hitbox and eye height, except while sleeping or dying. */
     @SubscribeEvent
     public static void onSize(EntityEvent.Size event) {
-        if (!(event.getEntity() instanceof Player player)) return;
+        if (!(event.getEntity() instanceof LivingEntity player) || !player.hasData(TotemRegistries.FORM)) return;
         if (event.getPose() == Pose.SLEEPING || event.getPose() == Pose.DYING) return;
         Morphs.formOf(player).ifPresent(type -> event.setNewSize(type.getDimensions()));
     }
@@ -54,11 +56,11 @@ public final class MorphEvents {
      */
     @SubscribeEvent
     public static void onTarget(LivingChangeTargetEvent event) {
-        if (!(event.getNewAboutToBeSetTarget() instanceof Player player)) return;
+        if (!(event.getNewAboutToBeSetTarget() instanceof LivingEntity player) || !player.hasData(TotemRegistries.FORM)) return;
         if (ignoresMorphed(event.getEntity(), player)) event.setCanceled(true);
     }
 
-    public static boolean ignoresMorphed(LivingEntity attacker, Player player) {
+    public static boolean ignoresMorphed(LivingEntity attacker, LivingEntity player) {
         if (Morphs.formOf(player).isEmpty()) return false;
         if (!(attacker instanceof Enemy)) return false;
         boolean hunter = attacker instanceof AbstractIllager || attacker.getType().is(TotemRegistries.HUNTS_ZOMBIE_PLAYERS);
@@ -69,16 +71,16 @@ public final class MorphEvents {
     @SubscribeEvent
     public static void onEffectExpired(MobEffectEvent.Expired event) {
         MobEffectInstance instance = event.getEffectInstance();
-        if (instance != null && event.getEntity() instanceof ServerPlayer player && isFormCurse(instance)) {
-            Morphs.onCurseEnded(player, instance.getEffect());
+        if (instance != null && TotemUsers.uses(event.getEntity()) && isFormCurse(instance)) {
+            Morphs.onCurseEnded(event.getEntity(), instance.getEffect());
         }
     }
 
     @SubscribeEvent
     public static void onEffectRemoved(MobEffectEvent.Remove event) {
         MobEffectInstance instance = event.getEffectInstance();
-        if (instance != null && event.getEntity() instanceof ServerPlayer player && isFormCurse(instance)) {
-            Morphs.onCurseEnded(player, instance.getEffect());
+        if (instance != null && TotemUsers.uses(event.getEntity()) && isFormCurse(instance)) {
+            Morphs.onCurseEnded(event.getEntity(), instance.getEffect());
         }
     }
 
@@ -95,9 +97,19 @@ public final class MorphEvents {
         Morphs.setForm(player, cursed ? Morphs.formOf(player).get() : null);
     }
 
+    /** A mob that uses totems, loaded back in: the same as a player's relog. */
+    @SubscribeEvent
+    public static void onJoinLevel(EntityJoinLevelEvent event) {
+        if (!TotemUsers.isMob(event.getEntity())) return;
+        LivingEntity mob = (LivingEntity) event.getEntity();
+        if (!mob.hasData(TotemRegistries.FORM) || Morphs.formOf(mob).isEmpty()) return;
+        boolean cursed = mob.hasEffect(TotemRegistries.MORPHED) || mob.hasEffect(TotemRegistries.ZOMBIFIED);
+        Morphs.setForm(mob, cursed ? Morphs.formOf(mob).get() : null);
+    }
+
     @SubscribeEvent
     public static void onStartTracking(PlayerEvent.StartTracking event) {
-        if (!(event.getTarget() instanceof Player target)) return;
+        if (!(event.getTarget() instanceof LivingEntity target) || !target.hasData(TotemRegistries.FORM)) return;
         if (!(event.getEntity() instanceof ServerPlayer tracker)) return;
         Morphs.formOf(target).ifPresent(type -> TotemNetwork.sendTo(tracker,
             new MorphSyncPayload(target.getId(), target.getData(TotemRegistries.FORM))));
@@ -109,7 +121,11 @@ public final class MorphEvents {
      */
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getEntity() instanceof ServerPlayer player) undeadTick(player);
+    }
+
+    /** Sunburn and golems, for a player or a mob that uses totems ({@code MobCurseTicks}). */
+    public static void undeadTick(LivingEntity player) {
         if (player.tickCount % ZOMBIE_CHECK_EVERY_TICKS != 0) return;
         EntityType<?> form = Morphs.formOf(player).orElse(null);
         if (form == null || !UNDEAD_FORMS.contains(form)) return;
@@ -125,8 +141,9 @@ public final class MorphEvents {
     }
 
     /** Vanilla {@code Mob#isSunBurnTick}, minus the random roll (we check once a second). */
-    private static boolean burnsInSun(Player player) {
-        if (!player.level().isDay() || player.isCreative() || player.isSpectator()) return false;
+    private static boolean burnsInSun(LivingEntity player) {
+        if (!player.level().isDay() || player.isSpectator()) return false;
+        if (player instanceof Player p && p.isCreative()) return false;
         if (!player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) return false;
         if (player.isInWaterRainOrBubble() || player.isInPowderSnow || player.wasInPowderSnow) return false;
         if (player.getLightLevelDependentMagicValue() <= 0.5F) return false;

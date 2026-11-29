@@ -13,6 +13,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 import javax.annotation.Nullable;
@@ -51,9 +52,13 @@ public final class ClientPayloads {
     public static void onMorphSync(MorphSyncPayload payload) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
-        if (!(level.getEntity(payload.entityId()) instanceof Player player)) return;
-        player.setData(TotemRegistries.FORM, payload.form());
-        player.refreshDimensions();
+        if (!(level.getEntity(payload.entityId()) instanceof LivingEntity entity)) return;
+        entity.setData(TotemRegistries.FORM, payload.form());
+        entity.refreshDimensions();
+        if (!(entity instanceof Player player)) { // a mob that uses totems
+            MobMorphRenderer.forget(entity);
+            return;
+        }
         MorphRenderer.forget(player);
         if (player == Minecraft.getInstance().player) followMorphWithCamera(player, payload.form());
     }

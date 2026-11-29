@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -12,11 +13,14 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 /**
- * Fires a held Dungeon Totem when a player would die.
+ * Fires a held Dungeon Totem when a player, or a mob that uses totems ({@link TotemUsers}), would die.
  *
  * <p>Vanilla's totem runs first, inside {@code LivingEntity#hurt}, so a held vanilla totem always
- * wins and {@code die()} is never reached. Ours cancels the death at HIGHEST priority, as the
- * vanilla totem effectively does, so nothing downstream reports a death that didn't happen.</p>
+ * wins and {@code die()} is never reached. For a player ours cancels the death at HIGHEST priority, as
+ * the vanilla totem effectively does, so nothing downstream reports a death that didn't happen. A mob
+ * is saved earlier, right after vanilla's own totem check ({@code mixin/LivingEntityMixin}), so its
+ * {@code die()} (which a mod like PlayerMob may act on before the death event) never runs either; the
+ * death event here only catches a mob killed without a hit.</p>
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID)
 public final class TotemTriggerEvents {
@@ -25,19 +29,25 @@ public final class TotemTriggerEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onDeath(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        DamageSource source = event.getSource();
+        if (!TotemUsers.uses(event.getEntity())) return;
+        if (tryPop(event.getEntity(), event.getSource())) event.setCanceled(true);
+    }
 
+    /**
+     * Pops the first held Dungeon Totem (main hand first) that saves {@code entity} from {@code source}.
+     * Returns whether one did.
+     */
+    public static boolean tryPop(LivingEntity entity, DamageSource source) {
         for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack held = player.getItemInHand(hand);
+            ItemStack held = entity.getItemInHand(hand);
             if (!(held.getItem() instanceof TotemItem totem)) continue;
             if (!saves(totem.curse(), source)) continue;
 
-            event.setCanceled(true);
-            TotemPop.pop(player, held, totem.curse());
-            if (totem.curse() == Curse.VOID) VoidRescue.rescue(player);
-            return;
+            TotemPop.pop(entity, held, totem.curse());
+            if (totem.curse() == Curse.VOID) VoidRescue.rescue(entity);
+            return true;
         }
+        return false;
     }
 
     /** Whether a totem with this curse saves you from this death. */
