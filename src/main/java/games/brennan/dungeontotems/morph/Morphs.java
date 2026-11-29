@@ -129,7 +129,12 @@ public final class Morphs {
         else setForm(player, null);
     }
 
-    /** Sets (or with null, clears) the player's form, then re-applies stats, hitbox and sync. */
+    /** Kept for binary compatibility (Dungeon Train calls it): same as {@link #setForm(LivingEntity, EntityType)}. */
+    public static void setForm(ServerPlayer player, @Nullable EntityType<?> type) {
+        setForm((LivingEntity) player, type);
+    }
+
+    /** Sets (or with null, clears) the form of a player or a mob that uses totems, then re-applies stats, hitbox and sync. */
     public static void setForm(LivingEntity entity, @Nullable EntityType<?> type) {
         EntityType<?> previous = formOf(entity).orElse(null);
         String id = type == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
