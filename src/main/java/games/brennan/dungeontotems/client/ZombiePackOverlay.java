@@ -14,7 +14,8 @@ import java.util.List;
 /**
  * A Zombified player's locked pack slots are greyed out, items and all, in every screen that shows the
  * inventory. A locked slot holding something a zombie can still take out ({@link ZombiePack#reachable}) stays
- * clear, so they can see it. See {@link ZombiePack}.
+ * clear, so they can see it. Slots the screen does not draw ({@link Slot#isActive()} false, e.g. a backpack
+ * mod's locked slots) are not tinted either, or the tint would float over empty screen. See {@link ZombiePack}.
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID, value = Dist.CLIENT)
 public final class ZombiePackOverlay {
@@ -30,7 +31,8 @@ public final class ZombiePackOverlay {
     @SubscribeEvent
     public static void onForeground(ContainerScreenEvent.Render.Foreground event) {
         GuiGraphics graphics = event.getGuiGraphics();
-        List<Slot> locked = event.getContainerScreen().getMenu().slots.stream().filter(ZombiePack::keepsItem).toList();
+        List<Slot> locked = event.getContainerScreen().getMenu().slots.stream()
+            .filter(Slot::isActive).filter(ZombiePack::keepsItem).toList();
         if (locked.isEmpty()) return;
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, OVER_ITEMS_Z);
