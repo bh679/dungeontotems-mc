@@ -8,6 +8,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -40,13 +41,17 @@ public final class DeadlineCurses {
     private DeadlineCurses() {}
 
     /** Kills the player on their next tick with {@code cause}, outside whatever event is running now. */
-    public static void doom(ServerPlayer player, ResourceKey<DamageType> cause) {
+    public static void doom(LivingEntity player, ResourceKey<DamageType> cause) {
         PENDING_DEATHS.put(player.getUUID(), cause);
     }
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getEntity() instanceof ServerPlayer player) tick(player);
+    }
+
+    /** Carries out a pending doom on {@code player}'s tick (a mob's from {@link MobCurseTicks}). */
+    static void tick(LivingEntity player) {
         ResourceKey<DamageType> cause = PENDING_DEATHS.remove(player.getUUID());
         if (cause == null || !player.isAlive()) return;
         Holder<DamageType> type = player.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(cause);
@@ -57,10 +62,14 @@ public final class DeadlineCurses {
 
     @SubscribeEvent
     public static void onFinishUsing(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!player.hasEffect(TotemRegistries.ZOMBIFIED)) return;
-        if (isGoldenApple(event.getItem()) && player.hasEffect(MobEffects.WEAKNESS)) {
-            cure(player, TotemRegistries.ZOMBIFIED, "zombified");
+        if (games.brennan.dungeontotems.TotemUsers.uses(event.getEntity())) ate(event.getEntity(), event.getItem());
+    }
+
+    /** {@code eater} ate {@code food}: a golden apple with Weakness cures Zombified (a mob's meal via {@code DungeonTotemsApi#ate}). */
+    public static void ate(LivingEntity eater, ItemStack food) {
+        if (!eater.hasEffect(TotemRegistries.ZOMBIFIED)) return;
+        if (isGoldenApple(food) && eater.hasEffect(MobEffects.WEAKNESS)) {
+            cure(eater, TotemRegistries.ZOMBIFIED, "zombified");
         }
     }
 
@@ -69,11 +78,13 @@ public final class DeadlineCurses {
     }
 
     /** Lifts {@code curse}: a message and a sound. */
-    static void cure(ServerPlayer player, Holder<MobEffect> curse, String name) {
+    static void cure(LivingEntity player, Holder<MobEffect> curse, String name) {
         player.removeEffect(curse);
         Curse lifted = Curse.forEffect(curse);
-        if (lifted != null) CurseTrials.onLifted(player, lifted);
-        player.displayClientMessage(Component.translatable("message.dungeontotems." + name + ".lifted"), false);
+        if (player instanceof ServerPlayer sp) {
+            if (lifted != null) CurseTrials.onLifted(sp, lifted);
+            sp.displayClientMessage(Component.translatable("message.dungeontotems." + name + ".lifted"), false);
+        }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ZOMBIE_VILLAGER_CONVERTED, SoundSource.PLAYERS, 1.0F, 1.0F);
     }
 }

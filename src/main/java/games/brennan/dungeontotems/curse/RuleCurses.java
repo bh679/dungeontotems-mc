@@ -5,7 +5,9 @@ import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.TotemPop;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.resources.ResourceKey;
+import games.brennan.dungeontotems.TotemUsers;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.BlockItem;
@@ -56,9 +58,16 @@ public final class RuleCurses {
 
     @SubscribeEvent
     public static void onFinishEating(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getEntity() instanceof ServerPlayer player) {
+            finishedEating(player, event.getItem());
+        } else if (TotemUsers.isMob(event.getEntity())) {
+            ate(event.getEntity(), event.getItem());
+        }
+    }
+
+    private static void finishedEating(ServerPlayer player, ItemStack item) {
         Fullness before = BEFORE_EATING.remove(player.getUUID());
-        if (!breaksMelonDiet(event.getItem(), player) || !dieting(player)) return;
+        if (!breaksMelonDiet(item, player) || !dieting(player)) return;
         if (before != null) {
             player.getFoodData().setFoodLevel(before.food());
             player.getFoodData().setSaturation(before.saturation());
@@ -66,12 +75,40 @@ public final class RuleCurses {
         broke(player, Curse.MELON_DIET, TotemRegistries.BROKEN_DIET);
     }
 
+    /**
+     * A mob that uses totems ate {@code food}: anything but melon breaks the diet. Its own eating, when
+     * it doesn't go through {@code startUsingItem}, is reported through {@code DungeonTotemsApi#ate}.
+     */
+    public static void ate(LivingEntity mob, ItemStack food) {
+        if (breaksMelonDiet(food, mob) && dieting(mob)) broke(mob, Curse.MELON_DIET, TotemRegistries.BROKEN_DIET);
+    }
+
+    /** A mob that uses totems opened a chest, barrel or ender chest: Restraint's rule is broken. */
+    public static void openedContainer(LivingEntity mob) {
+        broke(mob, Curse.RESTRAINT, TotemRegistries.BROKEN_RESTRAINT);
+    }
+
+    /** Whether eating {@code food} would break a rule {@code eater} is under (the Melon Diet). */
+    public static boolean forbidsEating(LivingEntity eater, ItemStack food) {
+        return breaksMelonDiet(food, eater) && dieting(eater);
+    }
+
+    /** Whether opening a chest, barrel or ender chest would break a rule {@code opener} is under (Restraint). */
+    public static boolean forbidsOpeningContainers(LivingEntity opener) {
+        return HeldCurses.heldTotem(opener, Curse.RESTRAINT) != null || opener.hasEffect(TotemRegistries.RESTRAINED);
+    }
+
+    /** Whether hurting anything would break a rule {@code attacker} is under (the Vow of Peace). */
+    public static boolean forbidsHurting(LivingEntity attacker) {
+        return HeldCurses.heldTotem(attacker, Curse.PACIFISM) != null || attacker.hasEffect(TotemRegistries.VOW_OF_PEACE);
+    }
+
     /** Under the melon diet: holding its totem, or cursed with it. */
-    static boolean dieting(ServerPlayer player) {
+    static boolean dieting(LivingEntity player) {
         return HeldCurses.heldTotem(player, Curse.MELON_DIET) != null || player.hasEffect(TotemRegistries.MELON_DIET);
     }
 
-    static boolean breaksMelonDiet(ItemStack stack, ServerPlayer player) {
+    static boolean breaksMelonDiet(ItemStack stack, LivingEntity player) {
         if (stack.is(Items.MELON_SLICE) || stack.getUseAnimation() != UseAnim.EAT) return false;
         return stack.getFoodProperties(player) != null;
     }
@@ -95,7 +132,7 @@ public final class RuleCurses {
      * {@code player} broke {@code curse}'s rule: the held totem pops if there is one, otherwise the curse
      * dooms you (which after a save leaves you on half a heart).
      */
-    static void broke(ServerPlayer player, Curse curse, ResourceKey<DamageType> cause) {
+    static void broke(LivingEntity player, Curse curse, ResourceKey<DamageType> cause) {
         ItemStack totem = HeldCurses.heldTotem(player, curse);
         if (totem != null) {
             TotemPop.popFromRule(player, totem, curse);

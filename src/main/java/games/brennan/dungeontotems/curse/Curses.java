@@ -5,6 +5,7 @@ import games.brennan.dungeontotems.morph.MorphForm;
 import games.brennan.dungeontotems.morph.Morphs;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.common.EffectCures;
@@ -14,7 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Putting a curse on a player. A curse instance never carries the totem cure, so a later pop (which
+ * Putting a curse on a player, or on a mob that uses totems ({@code TotemUsers}). A curse instance never carries the totem cure, so a later pop (which
  * clears effects a totem cures, like vanilla) leaves it alone. That missing cure is also how a curse is
  * told apart from, say, a Weakness potion. A curse put on by holding a totem lasts forever and
  * {@link HeldCurses} takes it off again; every other curse has a timer.
@@ -29,7 +30,7 @@ public final class Curses {
      * from dying of it for that time. A curse with no after-save time (Breathlessness) ends with the save. A curse with no timer (Zombified) can't kill you and is never saved,
      * so it doesn't follow you through death.
      */
-    public static void pop(ServerPlayer player, Curse curse, int count) {
+    public static void pop(LivingEntity player, Curse curse, int count) {
         if (curse.effect() == null) return;
         if (curse.afterSaveTicks() == 0) { // held only: the save ends it
             player.removeEffect(curse.effect());
@@ -42,14 +43,14 @@ public final class Curses {
     }
 
     /** {@code curse} can't kill you for the next {@code ticks} (see {@link SavedCurseShield}). */
-    public static void markSaved(ServerPlayer player, Curse curse, int ticks) {
+    public static void markSaved(LivingEntity player, Curse curse, int ticks) {
         Map<String, Long> saved = new HashMap<>(player.getData(TotemRegistries.SAVED_UNTIL));
         saved.put(curse.name(), player.level().getGameTime() + ticks);
         player.setData(TotemRegistries.SAVED_UNTIL, Map.copyOf(saved));
     }
 
     /** Whether {@code curse} is still in the time after a save, when it can't kill you. */
-    public static boolean isSaved(ServerPlayer player, Curse curse) {
+    public static boolean isSaved(LivingEntity player, Curse curse) {
         Long until = player.getData(TotemRegistries.SAVED_UNTIL).get(curse.name());
         return until != null && until > player.level().getGameTime();
     }
@@ -61,11 +62,11 @@ public final class Curses {
      * after-save time lasts the time of the form it lands on instead ({@link MorphForm#seconds}).
      * Returns the ticks it was put on for.
      */
-    public static int apply(ServerPlayer player, Curse curse, int amplifier, int duration) {
+    public static int apply(LivingEntity player, Curse curse, int amplifier, int duration) {
         if (curse.effect() == null) return duration;
         if (!player.hasEffect(curse.effect())) {
             CurseTimers.restart(player, curse);
-            if (curse == Curse.ZOMBIFIED) ZombiePack.remember(player);
+            if (curse == Curse.ZOMBIFIED && player instanceof ServerPlayer sp) ZombiePack.remember(sp);
         }
         // force: replaces a running instance outright, so its level and timer are exactly these.
         player.forceAddEffect(timed(curse, duration, amplifier), null);

@@ -4,6 +4,7 @@ import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
@@ -34,12 +35,21 @@ public final class Breathless {
 
     @SubscribeEvent
     public static void onTickStart(PlayerTickEvent.Pre event) {
-        if (event.getEntity() instanceof ServerPlayer player) AIR_BEFORE.put(player.getUUID(), player.getAirSupply());
+        if (event.getEntity() instanceof ServerPlayer player) tickStart(player);
+    }
+
+    /** Remembers the air at the start of the tick (a mob's from {@link MobCurseTicks}). */
+    static void tickStart(LivingEntity player) {
+        if (player.hasEffect(TotemRegistries.BREATHLESS)) AIR_BEFORE.put(player.getUUID(), player.getAirSupply());
     }
 
     @SubscribeEvent
     public static void onTickEnd(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (event.getEntity() instanceof ServerPlayer player) tickEnd(player);
+    }
+
+    /** Undoes vanilla's refill out of water and drowns on land (a mob's from {@link MobCurseTicks}). */
+    static void tickEnd(LivingEntity player) {
         Integer before = AIR_BEFORE.remove(player.getUUID());
         if (before == null || !suffocates(player)) return;
         int air = before - 1;
@@ -53,9 +63,10 @@ public final class Breathless {
     }
 
     /** Breathless, out of water, and nothing to breathe with. */
-    static boolean suffocates(ServerPlayer player) {
+    static boolean suffocates(LivingEntity player) {
         if (!player.isAlive() || !player.hasEffect(TotemRegistries.BREATHLESS)) return false;
-        if (player.isEyeInFluid(FluidTags.WATER) || player.getAbilities().invulnerable) return false;
+        if (player.isEyeInFluid(FluidTags.WATER)
+            || (player instanceof ServerPlayer sp && sp.getAbilities().invulnerable)) return false;
         return !player.hasEffect(MobEffects.WATER_BREATHING) && !player.hasEffect(MobEffects.CONDUIT_POWER);
     }
 }

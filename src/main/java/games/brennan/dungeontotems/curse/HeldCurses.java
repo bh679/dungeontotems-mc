@@ -4,6 +4,7 @@ import games.brennan.dungeontotems.Curse;
 import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.TotemItem;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
@@ -33,14 +34,19 @@ public final class HeldCurses {
         if (player.tickCount % CHECK_TICKS == 0) update(player);
     }
 
+    /** A mob that uses totems: the same check, from {@link MobCurseTicks}. */
+    static void tick(LivingEntity mob) {
+        if (mob.isAlive() && mob.tickCount % CHECK_TICKS == 0) update(mob);
+    }
+
     /** Puts on what you hold and takes off what you let go of. */
-    public static void update(ServerPlayer player) {
+    public static void update(LivingEntity player) {
         for (Curse curse : Curse.values()) {
             if (curse.isHeld()) update(player, curse, heldTotem(player, curse));
         }
     }
 
-    private static void update(ServerPlayer player, Curse curse, @Nullable ItemStack totem) {
+    private static void update(LivingEntity player, Curse curse, @Nullable ItemStack totem) {
         MobEffectInstance current = player.getEffect(curse.effect());
         boolean ours = current != null && Curses.curseOf(current) == curse;
         boolean fromHolding = ours && current.isInfiniteDuration();
@@ -60,7 +66,7 @@ public final class HeldCurses {
 
     /** The totem of {@code curse} in either hand, main hand first, or null. */
     @Nullable
-    public static ItemStack heldTotem(ServerPlayer player, Curse curse) {
+    public static ItemStack heldTotem(LivingEntity player, Curse curse) {
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
             if (stack.getItem() instanceof TotemItem totem && totem.curse() == curse) return stack;

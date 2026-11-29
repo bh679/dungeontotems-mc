@@ -5,7 +5,9 @@ import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import games.brennan.dungeontotems.TotemUsers;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.neoforged.bus.api.EventPriority;
@@ -37,7 +39,8 @@ public final class SavedCurseShield {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        LivingEntity player = event.getEntity();
+        if (!TotemUsers.uses(player)) return;
         Curse curse = event.getSource().typeHolder().unwrapKey().map(CURSE_DAMAGE::get).orElse(null);
         if (curse == null || !Curses.isSaved(player, curse)) return;
         float spare = Math.max(0.0F, player.getHealth() + player.getAbsorptionAmount() - HALF_HEART);
@@ -46,8 +49,8 @@ public final class SavedCurseShield {
         MobEffectInstance current = player.getEffect(curse.effect());
         int amplifier = current == null ? curse.afterSaveAmplifier() : current.getAmplifier();
         Curses.markSaved(player, curse, Curses.apply(player, curse, amplifier, curse.afterSaveTicks()));
-        if (curse.isRule()) {
-            player.displayClientMessage(Component.translatable("message.dungeontotems.spared",
+        if (curse.isRule() && player instanceof ServerPlayer sp) {
+            sp.displayClientMessage(Component.translatable("message.dungeontotems.spared",
                 curse.effect().value().getDisplayName()), false);
         }
     }
