@@ -47,6 +47,10 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -54,6 +58,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.component.SuspiciousStewEffects;
 import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -81,7 +86,8 @@ import java.util.function.Predicate;
 /**
  * Development only ({@code ./gradlew runSelfTest -Dzombie=true}): a real client lives as a Zombified player
  * ({@link games.brennan.dungeontotems.curse.ZombiePack}, {@code ZombieDiet}, {@code ZombieTrade}): clicks at the
- * locked pack, puts away what it carried, picks up, eats bread, tries to trade and meets a pillager. The clicks
+ * locked pack, puts away what it carried, picks up, eats bread and suspicious stew, tries to trade, meets a pillager, scares a villager
+ * and, with {@code -PwithExposure}, loads and shoots an instant camera from either hand. The clicks
  * and uses go to the server as a player's would. Each step is screenshotted
  * ({@code screenshots/selftest_zombie_*}) and reported to {@code selftest/zombie.txt}, then the client quits.
  */
@@ -111,6 +117,8 @@ public final class ZombieSelfTest {
     }
 
     private static final int NO_HOVER = -1;
+    /** A villager put 4 blocks away that is past this by the check ran from you (a calm one ambles, it doesn't run). */
+    private static final double VILLAGER_FLED = 7.0;
     private static final String TYPED = "hello there my good friend how are you today ";
     /** What a typing step left in its box, read on the client and checked on the server. */
     private static volatile String written = "";
@@ -186,6 +194,18 @@ public final class ZombieSelfTest {
         new Step("rotten flesh is eaten", false, player -> { packed(player); hungry(player); put(player, 0, new ItemStack(Items.ROTTEN_FLESH)); },
             (minecraft, player) -> eat(minecraft),
             player -> player.getInventory().getItem(0).isEmpty() && !player.hasEffect(MobEffects.HUNGER)),
+        new Step("suspicious stew: its effect, no food", false, player -> {
+                packed(player);
+                hungry(player);
+                player.getFoodData().setSaturation(0.0F);
+                ItemStack stew = new ItemStack(Items.SUSPICIOUS_STEW);
+                stew.set(DataComponents.SUSPICIOUS_STEW_EFFECTS,
+                    new SuspiciousStewEffects(List.of(new SuspiciousStewEffects.Entry(MobEffects.NIGHT_VISION, 200))));
+                put(player, 0, stew);
+            },
+            (minecraft, player) -> eat(minecraft),
+            player -> player.hasEffect(MobEffects.NIGHT_VISION) && player.getFoodData().getFoodLevel() == 10
+                && player.getInventory().getItem(0).is(Items.BOWL)),
         new Step("a villager turns", false, player -> {
                 packed(player);
                 Villager villager = EntityType.VILLAGER.create(player.serverLevel());
@@ -300,6 +320,39 @@ public final class ZombieSelfTest {
                 armsAtSetup = FormArms.drawn();
             },
             (minecraft, player) -> {}, player -> FormArms.drawn() > armsAtSetup),
+        new Step("a villager runs from you", false, player -> {
+                packed(player);
+                Villager villager = EntityType.VILLAGER.create(player.serverLevel());
+                villager.moveTo(player.getX(), player.getY(), player.getZ() + 4, 180.0F, 0.0F);
+                player.serverLevel().addFreshEntity(villager);
+                player.lookAt(EntityAnchorArgument.Anchor.EYES, villager.getEyePosition());
+            },
+            (minecraft, player) -> {},
+            player -> player.level().getEntitiesOfClass(Villager.class, near(player)).stream()
+                .anyMatch(v -> v.distanceTo(player) > VILLAGER_FLED)),
+        new Step("a villager doesn't run from a living player", false, player -> {
+                Villager villager = EntityType.VILLAGER.create(player.serverLevel());
+                villager.moveTo(player.getX(), player.getY(), player.getZ() + 4, 180.0F, 0.0F);
+                player.serverLevel().addFreshEntity(villager);
+                player.lookAt(EntityAnchorArgument.Anchor.EYES, villager.getEyePosition());
+            },
+            (minecraft, player) -> {},
+            player -> player.level().getEntitiesOfClass(Villager.class, near(player)).stream()
+                .noneMatch(v -> v.getBrain().isActive(Activity.PANIC) || v.distanceTo(player) > VILLAGER_FLED)),
+        new Step("living: slides go into the instant camera (with -PwithExposure)", true,
+            player -> camera(player, false), (minecraft, player) -> loadCamera(minecraft), ZombieSelfTest::cameraLoaded),
+        new Step("zombie: slides go into the instant camera (with -PwithExposure)", true,
+            player -> camera(player, true), (minecraft, player) -> loadCamera(minecraft), ZombieSelfTest::cameraLoaded),
+        new Step("living: the instant camera takes a photo (with -PwithExposure)", false,
+            player -> camera(player, false), ZombieSelfTest::shoot, ZombieSelfTest::photoTaken),
+        new Step("zombie: the instant camera takes a photo (with -PwithExposure)", false,
+            player -> camera(player, true), ZombieSelfTest::shoot, ZombieSelfTest::photoTaken),
+        new Step("living: an offhand camera raises from an empty hand (with -PwithExposure)", false,
+            player -> offhandCamera(player, false), (minecraft, player) -> minecraft.options.keyUse.setDown(true),
+            ZombieSelfTest::offhandCameraActive),
+        new Step("zombie: an offhand camera raises from an empty hand (with -PwithExposure)", false,
+            player -> offhandCamera(player, true), (minecraft, player) -> minecraft.options.keyUse.setDown(true),
+            ZombieSelfTest::offhandCameraActive),
         new Step("Jade mumbles about a chest (with -PwithJade)", false, player -> {
                 packed(player);
                 BlockPos at = ahead(player);
@@ -327,6 +380,7 @@ public final class ZombieSelfTest {
     private static boolean worldRequested;
 
     private ZombieSelfTest() {}
+
 
     /** A fresh flat world, so the test needs no saved one ({@code --quickPlaySingleplayer} only opens an existing world). */
     private static void createWorld(Minecraft minecraft) {
@@ -380,6 +434,7 @@ public final class ZombieSelfTest {
         }
         if (at == ACT / 2 && step.inventoryOpen()) minecraft.setScreen(new InventoryScreen(minecraft.player));
         if (at == step.actAt()) step.act().run(minecraft, player);
+        pressShutter(minecraft);
         if (at > ACT && step.hover() != NO_HOVER) hover(minecraft, step.hover());
         if (at == CHECK) {
             server.execute(() -> {
@@ -519,6 +574,119 @@ public final class ZombieSelfTest {
             y.setDouble(minecraft.mouseHandler, (screen.getGuiTop() + slot.y + 8) * scale);
         } catch (ReflectiveOperationException e) {
             DungeonTotems.LOGGER.warn("Zombie self-test couldn't move the mouse", e);
+        }
+    }
+
+    // ---- the instant camera (Exposure: Polaroid, only with -PwithExposure; skipped without it) ----
+
+    private static final ResourceLocation INSTANT_CAMERA = ResourceLocation.fromNamespaceAndPath("exposure_polaroid", "instant_camera");
+    private static final ResourceLocation INSTANT_SLIDE = ResourceLocation.fromNamespaceAndPath("exposure_polaroid", "instant_color_slide");
+    private static final int CAMERA_SLOT = 1;
+    private static final int SLIDE_SLOT = 2;
+    private static final int SLIDES = 4;
+    /** The second press: the first raises the camera to the eye, this one takes the shot. */
+    private static final int SHUTTER_DELAY = 15;
+    private static volatile int shutterAt = -1;
+
+    private static boolean hasExposure() {
+        return BuiltInRegistries.ITEM.containsKey(INSTANT_CAMERA);
+    }
+
+    /** An empty instant camera in hotbar slot 1 and four instant slides in slot 2; Zombified if {@code zombie}. */
+    private static void camera(ServerPlayer player, boolean zombie) {
+        if (zombie) packed(player);
+        if (!hasExposure()) return;
+        put(player, CAMERA_SLOT, new ItemStack(BuiltInRegistries.ITEM.get(INSTANT_CAMERA)));
+        put(player, SLIDE_SLOT, new ItemStack(BuiltInRegistries.ITEM.get(INSTANT_SLIDE), SLIDES));
+        hold(player, CAMERA_SLOT);
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, player.getEyePosition().add(0.0, 0.0, 5.0));
+    }
+
+    /** As a player does it: pick up the slides, right-click them onto the camera. */
+    private static void loadCamera(Minecraft minecraft) {
+        if (!hasExposure()) return;
+        click(minecraft, MENU_HOTBAR + SLIDE_SLOT, ClickType.PICKUP);
+        minecraft.gameMode.handleInventoryMouseClick(minecraft.player.containerMenu.containerId, MENU_HOTBAR + CAMERA_SLOT, 1,
+            ClickType.PICKUP, minecraft.player);
+        click(minecraft, MENU_HOTBAR + SLIDE_SLOT, ClickType.PICKUP);
+    }
+
+    /** Loads the camera (no screen open: the player's own inventory menu), holds it, raises it, and later presses again. */
+    private static void shoot(Minecraft minecraft, ServerPlayer player) {
+        if (!hasExposure()) return;
+        loadCamera(minecraft);
+        minecraft.gameMode.useItem(minecraft.player, InteractionHand.MAIN_HAND);
+        shutterAt = tick + SHUTTER_DELAY;
+    }
+
+    private static void pressShutter(Minecraft minecraft) {
+        if (shutterAt < 0 || tick != shutterAt) return;
+        shutterAt = -1;
+        rightClick(minecraft); // a real mouse press: the viewfinder listens to raw input, not the use action
+    }
+
+    /** A right mouse button press and release, through {@code MouseHandler#onPress} as GLFW delivers it (dev mappings). */
+    private static void rightClick(Minecraft minecraft) {
+        try {
+            var onPress = MouseHandler.class.getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
+            onPress.setAccessible(true);
+            long window = minecraft.getWindow().getWindow();
+            onPress.invoke(minecraft.mouseHandler, window, 1, 1, 0);
+            onPress.invoke(minecraft.mouseHandler, window, 1, 0, 0);
+        } catch (ReflectiveOperationException e) {
+            DungeonTotems.LOGGER.warn("Zombie self-test couldn't press the mouse", e);
+        }
+    }
+
+    /** A loaded-or-not camera in the offhand, an empty hotbar slot selected (slot 3; {@link #packed} fills slot 0). */
+    private static void offhandCamera(ServerPlayer player, boolean zombie) {
+        if (zombie) packed(player);
+        if (!hasExposure()) return;
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(BuiltInRegistries.ITEM.get(INSTANT_CAMERA)));
+        hold(player, 3);
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, player.getEyePosition().add(0.0, 0.0, 5.0));
+    }
+
+    /** Selects a hotbar slot on the server and tells the client, so both agree on what the main hand holds. */
+    private static void hold(ServerPlayer player, int slot) {
+        player.getInventory().selected = slot;
+        player.connection.send(new ClientboundSetCarriedItemPacket(slot));
+    }
+
+    private static boolean offhandCameraActive(ServerPlayer player) {
+        return !hasExposure() || cameraActive(player.getOffhandItem());
+    }
+
+    /** {@code CameraItem#isActive}, by reflection. */
+    private static boolean cameraActive(ItemStack camera) {
+        try {
+            return (boolean) camera.getItem().getClass().getMethod("isActive", ItemStack.class).invoke(camera.getItem(), camera);
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
+    }
+
+    private static boolean cameraLoaded(ServerPlayer player) {
+        return !hasExposure() || remainingSlides(player.getInventory().getItem(CAMERA_SLOT)) == SLIDES;
+    }
+
+    /**
+     * The shutter went: the camera is cooling down after the shot, or a slide is already used up. The photograph
+     * itself prints about two seconds later, after this step's check.
+     */
+    private static boolean photoTaken(ServerPlayer player) {
+        if (!hasExposure()) return true;
+        ItemStack camera = player.getInventory().getItem(CAMERA_SLOT);
+        int left = remainingSlides(camera);
+        return player.getCooldowns().isOnCooldown(camera.getItem()) || (left >= 0 && left < SLIDES);
+    }
+
+    /** {@code InstantCameraItem#getRemainingSlides}, by reflection so the test compiles without Exposure. -1 if not a camera. */
+    private static int remainingSlides(ItemStack camera) {
+        try {
+            return (int) camera.getItem().getClass().getMethod("getRemainingSlides", ItemStack.class).invoke(camera.getItem(), camera);
+        } catch (ReflectiveOperationException e) {
+            return -1;
         }
     }
 

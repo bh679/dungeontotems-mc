@@ -24,8 +24,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * A morphed player's keys, sent to the server where the form does something of its own:
  * <ul>
- *   <li>"Use" with an empty hand: the form's move, or its sound ({@link FormUse}). Doors, chests,
- *       buttons, levers, beds and the like still work, and you can still trade with villagers.</li>
+ *   <li>"Use" with both hands empty: the form's move, or its sound ({@link FormUse}). Doors, chests,
+ *       buttons, levers, beds and the like still work, and you can still trade with villagers. Something in the
+ *       offhand (a camera, a shield, a torch) is used as usual.</li>
  *   <li>"Attack" on the air: a shot (llama, snow golem), a goat's ram, or the form's sound. Attacks on mobs
  *       and blocks go the usual way.</li>
  *   <li>"Jump" as a camel: its dash. Moving while curled up as an armadillo: it unrolls.</li>
@@ -48,6 +49,7 @@ public final class FormInput {
         LocalPlayer player = minecraft.player;
         if (player == null || !event.isUseItem() || event.getHand() != InteractionHand.MAIN_HAND) return;
         if (Morphs.formOf(player).isEmpty() || !player.getMainHandItem().isEmpty()) return;
+        if (!player.getOffhandItem().isEmpty()) return; // vanilla goes on to the offhand item
         HitResult hit = minecraft.hitResult;
         if (hit instanceof EntityHitResult entity && entity.getEntity() instanceof Merchant) return; // you can still trade
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK && FormUse.isUsable(player.level(), block.getBlockPos())) return;

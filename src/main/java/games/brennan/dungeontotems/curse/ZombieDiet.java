@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * A Zombified player eats only what a zombie would: raw meat, raw fish and rotten flesh
  * ({@code #dungeontotems:zombie_food}), plus golden apples, which are the cure. Nothing in that list
  * gives them Hunger (a zombie's stomach is used to it); pufferfish still poisons. Drinks are untouched,
- * so a Weakness potion still works.
+ * so a Weakness potion still works. Suspicious stew can be eaten for its effect, without filling you up ({@link ZombieStew}).
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID)
 public final class ZombieDiet {
@@ -46,7 +46,7 @@ public final class ZombieDiet {
 
     /** Food a zombie won't eat. Drinks and non-food items are never refused. */
     public static boolean refuses(Player player, ItemStack stack) {
-        if (!isZombie(player) || stack.is(ZOMBIE_FOOD) || stack.getUseAnimation() != UseAnim.EAT) return false;
+        if (!isZombie(player) || stack.is(ZOMBIE_FOOD) || ZombieStew.effectsOnly(stack) || stack.getUseAnimation() != UseAnim.EAT) return false;
         return stack.getFoodProperties(player) != null;
     }
 

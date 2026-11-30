@@ -52,6 +52,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.component.SuspiciousStewEffects;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -101,6 +102,27 @@ public final class ZombieGameTests {
         check(helper, !startEating(player, new ItemStack(Items.BEEF)), "raw beef should be eaten");
         check(helper, !startEating(player, new ItemStack(Items.GOLDEN_APPLE)), "a golden apple (the cure) should be eaten");
         check(helper, !startEating(player(helper), new ItemStack(Items.BREAD)), "a human eats bread");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aZombieEatsSuspiciousStewForItsEffectOnly(GameTestHelper helper) {
+        ServerPlayer player = zombie(helper);
+        player.getFoodData().setFoodLevel(10);
+        player.getFoodData().setSaturation(2.0F);
+        ItemStack stew = new ItemStack(Items.SUSPICIOUS_STEW);
+        stew.set(DataComponents.SUSPICIOUS_STEW_EFFECTS,
+            new SuspiciousStewEffects(List.of(new SuspiciousStewEffects.Entry(MobEffects.NIGHT_VISION, 100))));
+        check(helper, !startEating(player, stew), "suspicious stew should be eaten");
+        EventHooks.onItemUseTick(player, stew, 1); // the last tick of eating
+        ItemStack bowl = stew.copy().finishUsingItem(player.level(), player);
+        EventHooks.onItemUseFinish(player, stew, 0, bowl);
+        check(helper, player.hasEffect(MobEffects.NIGHT_VISION), "the stew's effect should land");
+        check(helper, player.getFoodData().getFoodLevel() == 10, "the stew should not fill a zombie's hunger bar, got "
+            + player.getFoodData().getFoodLevel());
+        check(helper, player.getFoodData().getSaturationLevel() == 2.0F, "the stew should give a zombie no saturation, got "
+            + player.getFoodData().getSaturationLevel());
+        check(helper, startEating(player, new ItemStack(Items.MUSHROOM_STEW)), "mushroom stew should still be refused");
         helper.succeed();
     }
 
