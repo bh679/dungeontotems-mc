@@ -10,7 +10,8 @@
     "MobInvoker",
     "InventoryMixin",
     "AbstractContainerMenuMixin",
-    "SlotMixin"
+    "SlotMixin",
+    "VillagerHostilesSensorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

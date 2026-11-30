@@ -4,6 +4,7 @@ import games.brennan.dungeontotems.Curse;
 import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.curse.Curses;
 import games.brennan.dungeontotems.curse.ZombieDiet;
+import games.brennan.dungeontotems.curse.ZombieFear;
 import games.brennan.dungeontotems.curse.ZombieGibberish;
 import games.brennan.dungeontotems.curse.ZombiePack;
 import games.brennan.dungeontotems.morph.MorphEvents;
@@ -31,6 +32,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.Vindicator;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.Zombie;
@@ -635,6 +637,35 @@ public final class ZombieGameTests {
         ServerPlayer player = player(helper);
         zombify(player);
         return player;
+    }
+
+    // ---- villagers are scared ----
+
+    @GameTest(template = EMPTY)
+    public static void villagersAreScaredOfZombies(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Villager villager = helper.spawn(EntityType.VILLAGER, 2, 1, 6); // 3.5 blocks away
+        villager.setNoAi(true);
+        check(helper, !ZombieFear.scares(villager, player), "a living player should not scare a villager");
+        zombify(player);
+        check(helper, ZombieFear.scares(villager, player), "a Zombified player close by should scare a villager");
+        villager.teleportTo(player.getX() + ZombieFear.SCARE_DISTANCE + 4, player.getY(), player.getZ());
+        check(helper, !ZombieFear.scares(villager, player), "a Zombified player far away should not scare a villager");
+        player.setGameMode(GameType.CREATIVE);
+        villager.teleportTo(player.getX() + 2, player.getY(), player.getZ());
+        check(helper, !ZombieFear.scares(villager, player), "a creative Zombified player should not scare a villager");
+        helper.succeed();
+    }
+
+    /** End to end: the villager's own brain picks the Zombified player as its nearest hostile. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void aVillagerSensesAZombifiedPlayer(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        zombify(player);
+        Villager villager = helper.spawn(EntityType.VILLAGER, 4, 1, 4); // inside the 5x5 template
+        helper.succeedWhen(() -> check(helper,
+            villager.getBrain().getMemory(MemoryModuleType.NEAREST_HOSTILE).filter(player::equals).isPresent(),
+            "the villager should sense the Zombified player as a hostile"));
     }
 
     private static void zombify(ServerPlayer player) {
