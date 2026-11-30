@@ -49,8 +49,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -125,6 +125,8 @@ public final class ZombieSelfTest {
     /** First-person draw counts when a hand step was set up, to compare against once it has been seen. */
     private static volatile int itemsAtSetup;
     private static volatile int armsAtSetup;
+    /** Whether a morphed player's empty-hand use went to the form, not the offhand item. */
+    private static volatile boolean offhandUseSwallowed;
 
     private interface Setup { void run(ServerPlayer player); }
 
@@ -205,7 +207,16 @@ public final class ZombieSelfTest {
             },
             (minecraft, player) -> eat(minecraft),
             player -> player.hasEffect(MobEffects.NIGHT_VISION) && player.getFoodData().getFoodLevel() == 10
+                && Minecraft.getInstance().player.getFoodData().getFoodLevel() == 10 // the bar you see, too
                 && player.getInventory().getItem(0).is(Items.BOWL)),
+        new Step("a totem in the offhand keeps the form's move", false, player -> {
+                packed(player);
+                put(player, 3, ItemStack.EMPTY);
+                hold(player, 3);
+                player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(TotemRegistries.TOTEMS.get(Curse.WEAKNESS).get()));
+            },
+            (minecraft, player) -> offhandUseSwallowed = !FormInput.hasUse(minecraft.player.getOffhandItem()),
+            player -> offhandUseSwallowed),
         new Step("a villager turns", false, player -> {
                 packed(player);
                 Villager villager = EntityType.VILLAGER.create(player.serverLevel());
@@ -337,8 +348,9 @@ public final class ZombieSelfTest {
                 player.lookAt(EntityAnchorArgument.Anchor.EYES, villager.getEyePosition());
             },
             (minecraft, player) -> {},
+            // not "doesn't panic": a night zombie wandering by may scare it; the player must not be its hostile
             player -> player.level().getEntitiesOfClass(Villager.class, near(player)).stream()
-                .noneMatch(v -> v.getBrain().isActive(Activity.PANIC) || v.distanceTo(player) > VILLAGER_FLED)),
+                .noneMatch(v -> v.getBrain().getMemory(MemoryModuleType.NEAREST_HOSTILE).filter(player::equals).isPresent())),
         new Step("living: slides go into the instant camera (with -PwithExposure)", true,
             player -> camera(player, false), (minecraft, player) -> loadCamera(minecraft), ZombieSelfTest::cameraLoaded),
         new Step("zombie: slides go into the instant camera (with -PwithExposure)", true,

@@ -2,6 +2,7 @@ package games.brennan.dungeontotems.curse;
 
 import games.brennan.dungeontotems.DungeonTotems;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.food.FoodData;
@@ -55,6 +56,8 @@ public final class ZombieStew {
         FoodData food = player.getFoodData();
         food.setFoodLevel(Math.min(food.getFoodLevel(), before.food()));
         food.setSaturation(Math.min(food.getSaturationLevel(), before.saturation()));
+        // The client ate the stew too and filled its own bar; the server's level didn't change, so nothing else resends it.
+        player.connection.send(new ClientboundSetHealthPacket(player.getHealth(), food.getFoodLevel(), food.getSaturationLevel()));
     }
 
     @SubscribeEvent
