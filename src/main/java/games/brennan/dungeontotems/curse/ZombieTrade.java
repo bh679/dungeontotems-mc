@@ -28,6 +28,7 @@ import javax.annotation.Nullable;
  * Nobody trades with a Zombified player. A villager you try to trade with turns into a zombie villager,
  * as if a zombie had bitten it (profession, level, trades and gossip kept, so it can be cured). A
  * wandering trader drinks its invisibility potion and runs, and keeps away from you while you are a zombie.
+ * Villagers run from you as from a zombie ({@link ZombieFear}).
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID)
 public final class ZombieTrade {

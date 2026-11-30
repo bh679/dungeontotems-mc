@@ -1,5 +1,12 @@
 package games.brennan.dungeontotems.client;
 
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.morph.FormUse;
 import games.brennan.dungeontotems.morph.Morphs;
@@ -24,8 +31,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * A morphed player's keys, sent to the server where the form does something of its own:
  * <ul>
- *   <li>"Use" with an empty hand: the form's move, or its sound ({@link FormUse}). Doors, chests,
- *       buttons, levers, beds and the like still work, and you can still trade with villagers.</li>
+ *   <li>"Use" with both hands empty: the form's move, or its sound ({@link FormUse}). Doors, chests,
+ *       buttons, levers, beds and the like still work, and you can still trade with villagers. An offhand item
+ *       that does something when used (a camera, a shield, food, a bow) is used as usual; one that doesn't (a
+ *       totem) leaves the form's move.</li>
  *   <li>"Attack" on the air: a shot (llama, snow golem), a goat's ram, or the form's sound. Attacks on mobs
  *       and blocks go the usual way.</li>
  *   <li>"Jump" as a camel: its dash. Moving while curled up as an armadillo: it unrolls.</li>
@@ -42,12 +51,31 @@ public final class FormInput {
 
     private FormInput() {}
 
+    /** Items whose own {@code use} does something, by class: food, shields and bows go by their use animation instead. */
+    private static final Map<Class<?>, Boolean> OWN_USE = new ConcurrentHashMap<>();
+
+    /** Using {@code stack} does something of its own, so a form's move shouldn't take its place. */
+    static boolean hasUse(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        if (stack.getUseAnimation() != UseAnim.NONE) return true;
+        return OWN_USE.computeIfAbsent(stack.getItem().getClass(), FormInput::overridesUse);
+    }
+
+    private static boolean overridesUse(Class<?> item) {
+        try {
+            return item.getMethod("use", Level.class, Player.class, InteractionHand.class).getDeclaringClass() != Item.class;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
     @SubscribeEvent
     public static void onUseKey(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || !event.isUseItem() || event.getHand() != InteractionHand.MAIN_HAND) return;
         if (Morphs.formOf(player).isEmpty() || !player.getMainHandItem().isEmpty()) return;
+        if (hasUse(player.getOffhandItem())) return; // vanilla goes on to the offhand item
         HitResult hit = minecraft.hitResult;
         if (hit instanceof EntityHitResult entity && entity.getEntity() instanceof Merchant) return; // you can still trade
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK && FormUse.isUsable(player.level(), block.getBlockPos())) return;
