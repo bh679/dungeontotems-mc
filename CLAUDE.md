@@ -41,6 +41,7 @@ through the approval gates (plan, test, merge) with full human oversight at each
 | `Curse`, `TotemItem`, `registry/TotemRegistries` | The totem table, items, effects, attachments, tags, damage keys |
 | `TotemTriggerEvents`, `TotemPop` | `LivingDeathEvent` at HIGHEST → vanilla pop + curse; vanilla totem still wins |
 | `morph/` | Form engine: stats (`MorphStats`, pure + tested), hitbox, mob aggro, zombie sunburn, flight (`MorphFlight`), attacks (`FormAttacks`), empty-hand right-click moves (`FormUse` → `LandMoves`/`WaterMoves`, `FormTimers`), traits (`FormTraits`), how mobs treat a form (`FormAllies`); `client/FormAnimator` plays each move on the stand-in |
+| `effect/CurseTriggerEffect` | Potions of Zombification and Morphing (`TotemRegistries` `zombification`/`morphing` potions, not brewable; Dungeon Train puts them in its loot): an instant effect that starts the curse through `Curses#apply` when drunk, splashed, from a lingering cloud, or a tipped arrow (deferred a tick, outside the effect loop). Players and `uses_totems` mobs only; Zombified takes neither. GameTests: `CursePotionGameTests` |
 | `curse/HeldCurses` | Held curses on while the totem is in either hand, off (or Rage/Lonely II for 1 min) when let go |
 | `curse/Curses`, `CurseMemory` | Applying a curse; after-save curses and their shield time; keeping after-save curses through death |
 | `curse/SavedCurseShield` | After a save, a curse's own damage stops at half a heart |

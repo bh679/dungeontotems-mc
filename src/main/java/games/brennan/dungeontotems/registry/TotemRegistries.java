@@ -7,6 +7,7 @@ import games.brennan.dungeontotems.TotemItem;
 import games.brennan.dungeontotems.advancement.TotemAdvancements;
 import games.brennan.dungeontotems.advancement.TotemTriggers;
 import games.brennan.dungeontotems.effect.CurseEffect;
+import games.brennan.dungeontotems.effect.CurseTriggerEffect;
 import games.brennan.dungeontotems.effect.HeartbreakEffect;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -14,11 +15,13 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.alchemy.Potion;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -38,6 +41,8 @@ public final class TotemRegistries {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(DungeonTotems.MOD_ID);
     private static final DeferredRegister<MobEffect> EFFECTS =
         DeferredRegister.create(Registries.MOB_EFFECT, DungeonTotems.MOD_ID);
+    private static final DeferredRegister<Potion> POTIONS =
+        DeferredRegister.create(Registries.POTION, DungeonTotems.MOD_ID);
     private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
         DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, DungeonTotems.MOD_ID);
 
@@ -55,6 +60,22 @@ public final class TotemRegistries {
      */
     public static final DeferredHolder<MobEffect, MobEffect> ZOMBIFIED = EFFECTS.register("zombified",
         () -> new CurseEffect(MobEffectCategory.HARMFUL, 0x3E6B2F, false));
+
+    /** Instant: starts the Zombified curse, as a Totem of Zombification's save does (see {@link CurseTriggerEffect}). */
+    public static final DeferredHolder<MobEffect, MobEffect> ZOMBIFICATION = EFFECTS.register("zombification",
+        () -> new CurseTriggerEffect(() -> Curse.ZOMBIFIED, 0x3E6B2F));
+
+    /** Instant: starts the Morphed curse, as a Totem of Morphing's save does (see {@link CurseTriggerEffect}). */
+    public static final DeferredHolder<MobEffect, MobEffect> MORPHING = EFFECTS.register("morphing",
+        () -> new CurseTriggerEffect(() -> Curse.MORPHING, 0x7A5CC8));
+
+    /** Potion of Zombification (and its splash, lingering and arrow forms, which vanilla makes from it). Not brewable. */
+    public static final DeferredHolder<Potion, Potion> ZOMBIFICATION_POTION = POTIONS.register("zombification",
+        () -> new Potion("zombification", new MobEffectInstance(ZOMBIFICATION, 1)));
+
+    /** Potion of Morphing, likewise. Not brewable. */
+    public static final DeferredHolder<Potion, Potion> MORPHING_POTION = POTIONS.register("morphing",
+        () -> new Potion("morphing", new MobEffectInstance(MORPHING, 1)));
 
     /** Hit something within the timer, or take damage until you do (see {@code curse/CurseTimers}). */
     public static final DeferredHolder<MobEffect, MobEffect> RAGE = EFFECTS.register("rage",
@@ -147,6 +168,7 @@ public final class TotemRegistries {
     public static void register(IEventBus modBus) {
         ITEMS.register(modBus);
         EFFECTS.register(modBus);
+        POTIONS.register(modBus);
         ATTACHMENTS.register(modBus);
         TotemTriggers.register(modBus);
         TotemAdvancements.register(modBus);
