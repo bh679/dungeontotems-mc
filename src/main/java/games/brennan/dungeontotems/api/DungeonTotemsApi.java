@@ -1,7 +1,10 @@
 package games.brennan.dungeontotems.api;
 
 import games.brennan.dungeontotems.TotemUsers;
+import games.brennan.dungeontotems.Curse;
+import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.curse.CurseTimers;
+import games.brennan.dungeontotems.curse.Curses;
 import games.brennan.dungeontotems.curse.RuleCurses;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,6 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -19,7 +23,8 @@ import java.util.Optional;
  * {@link MobRescueTarget} for the mobs that use totems ({@code #dungeontotems:uses_totems}). A mob mod
  * reports what its mobs do that a curse's rule cares about: {@link #gave}, {@link #openedContainer},
  * {@link #ate}, and asks which a rule forbids ({@link #forbidsEating}, {@link #forbidsOpeningContainers},
- * {@link #forbidsHurting}) so its mobs can keep them. Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
+ * {@link #forbidsHurting}) so its mobs can keep them. {@link #curseAsSaved} puts a curse on a player or
+ * one of those mobs, as if a totem had just saved them. Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
  */
 public final class DungeonTotemsApi {
 
@@ -96,6 +101,38 @@ public final class DungeonTotemsApi {
     /** Whether a rule {@code entity} is under forbids hurting anything (the Vow of Peace). */
     public static boolean forbidsHurting(LivingEntity entity) {
         return RuleCurses.forbidsHurting(entity);
+    }
+
+    /**
+     * Puts {@code curse} on {@code entity} for {@code ticks}, as a totem save leaves it: the curse's own
+     * damage (a broken rule, a missed Rage or Lonely timer) stops at half a heart for that time
+     * ({@code SavedCurseShield}). {@code curse} is the curse's key, as in advancements: {@code pacifism},
+     * {@code melon_diet}, {@code rage}... The level is the curse's after-save level, or a higher one
+     * already on the entity. Server side, players and mobs that use totems only.
+     *
+     * @return false, and nothing is applied, for an unknown key, a narrow totem (no curse), a
+     *     non-positive {@code ticks}, the client side, or an entity that does not use totems
+     */
+    public static boolean curseAsSaved(LivingEntity entity, String curse, int ticks) {
+        if (entity == null || entity.level().isClientSide() || !TotemUsers.uses(entity) || ticks <= 0) return false;
+        Curse found = curseByKey(curse);
+        if (found == null || found.effect() == null) {
+            DungeonTotems.LOGGER.warn("curseAsSaved: no curse with key '{}'", curse);
+            return false;
+        }
+        var current = entity.getEffect(found.effect());
+        int amplifier = Math.max(found.afterSaveAmplifier(), current == null ? 0 : current.getAmplifier());
+        Curses.markSaved(entity, found, Curses.apply(entity, found, amplifier, ticks));
+        return true;
+    }
+
+    private static Curse curseByKey(String key) {
+        if (key == null) return null;
+        try {
+            return Curse.valueOf(key.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

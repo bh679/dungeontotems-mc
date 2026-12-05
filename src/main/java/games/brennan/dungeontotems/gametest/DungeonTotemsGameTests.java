@@ -378,6 +378,35 @@ public final class DungeonTotemsGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY)
+    public static void apiCurseAsSavedBreaksToHalfAHeart(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        int ticks = 6000;
+        check(helper, DungeonTotemsApi.curseAsSaved(player, "pacifism", ticks), "the API should put the vow on");
+        MobEffectInstance vow = player.getEffect(TotemRegistries.VOW_OF_PEACE);
+        check(helper, vow != null && vow.getDuration() == ticks, "the vow should last the ticks asked for, it has " + vow);
+        Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+        pig.hurt(player.damageSources().playerAttack(player), 1.0F);
+        tick(player, 2);
+        check(helper, player.isAlive(), "a vow put on as saved can't kill you");
+        check(helper, player.getHealth() == 1.0F, "should be on half a heart, was " + player.getHealth());
+        check(helper, player.hasEffect(TotemRegistries.VOW_OF_PEACE), "the vow should still be on");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void apiCurseAsSavedRejectsBadInput(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        check(helper, !DungeonTotemsApi.curseAsSaved(player, "no_such_curse", 200), "an unknown key is refused");
+        check(helper, !DungeonTotemsApi.curseAsSaved(player, "void", 200), "a narrow totem has no curse");
+        check(helper, !DungeonTotemsApi.curseAsSaved(player, "pacifism", 0), "no time, no curse");
+        Pig pig = helper.spawn(EntityType.PIG, 2, 1, 2);
+        check(helper, !DungeonTotemsApi.curseAsSaved(pig, "pacifism", 200), "a pig doesn't use totems");
+        check(helper, !player.hasEffect(TotemRegistries.VOW_OF_PEACE) && !pig.hasEffect(TotemRegistries.VOW_OF_PEACE),
+            "nothing should be applied");
+        helper.succeed();
+    }
+
     // ---- rage and lonely timers ----
 
     @GameTest(template = EMPTY)
