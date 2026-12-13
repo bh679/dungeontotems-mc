@@ -651,6 +651,39 @@ public final class DungeonTotemsGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void insomniaPhantomsWaitUnderCoverThenStrike(GameTestHelper helper) {
+        // The quarry is a still pig: the mock player always counts as creative, and the hunt leaves creative players be.
+        var player = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG, new Vec3(2.5, 1, 2.5));
+        var level = helper.getLevel();
+        BlockPos roof = player.blockPosition().above(3);
+        level.setBlockAndUpdate(roof, Blocks.STONE.defaultBlockState());
+        BlockPos at = player.blockPosition().above(10);
+        InsomniaPhantoms.spawnGroup(level, at, level.getCurrentDifficultyAt(at), false, level.getRandom(), player);
+        List<Phantom> phantoms = level.getEntitiesOfClass(Phantom.class, new AABB(at).inflate(3),
+                p -> p.getTags().contains(games.brennan.dungeontotems.curse.InsomniaHunt.TAG));
+        check(helper, !phantoms.isEmpty(), "the group should spawn");
+        check(helper, phantoms.stream().allMatch(p -> player.getUUID().equals(games.brennan.dungeontotems.curse.InsomniaHunt.quarryOf(p))),
+                "every phantom hunts the one who called it");
+        boolean[] struck = {false};
+        helper.onEachTick(() -> {
+            if (helper.getTick() > 60 && phantoms.stream().anyMatch(p -> p.getTarget() == player)) struck[0] = true;
+        });
+        helper.runAfterDelay(60, () -> {
+            check(helper, phantoms.stream().noneMatch(p -> p.getTarget() == player), "phantoms wait while their quarry is under a roof");
+            level.removeBlock(roof, false);
+        });
+        helper.runAfterDelay(140, () -> {
+            String seen = phantoms.stream().map(p -> "alive=" + p.isAlive() + " dist=" + (int) p.distanceTo(player)
+                    + " target=" + p.getTarget() + " hunt=" + p.getPersistentData().get("dungeontotems:insomnia_hunt")).toList()
+                    + " sheltered=" + games.brennan.dungeontotems.api.DungeonTotemsApi.shelteredFromPhantoms(player)
+                    + " found=" + (level.getEntity(player.getUUID()) != null) + " difficulty=" + level.getDifficulty();
+            phantoms.forEach(Phantom::discard);
+            check(helper, struck[0], "a phantom should go for its quarry once the roof is gone: " + seen);
+            helper.succeed();
+        });
+    }
+
     // ---- void ----
 
     @GameTest(template = EMPTY)

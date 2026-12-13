@@ -21,6 +21,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
+import javax.annotation.Nullable;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +32,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * every 60 to 119 seconds, if you can see the sky, phantoms spawn above you. At night they always
  * do (vanilla's chance at the longest insomnia); by day a quarter of the time, and those day phantoms get
  * Fire Resistance so the sun can't burn them. Your real time since rest is left alone.
+ *
+ * <p>The phantoms are yours: they arrive with a screech you can hear from under a roof, then hunt you
+ * ({@link InsomniaHunt}): they wait overhead while you are under cover and swoop once you step out. At most
+ * {@link InsomniaHunt#CAP} hunt you at once; a try finding that many spawns none.</p>
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID)
 public final class InsomniaPhantoms {
@@ -76,11 +81,17 @@ public final class InsomniaPhantoms {
         if (!(player.level() instanceof ServerLevel level)) return 0;
         if (level.getDifficulty() == Difficulty.PEACEFUL || !level.getGameRules().getBoolean(GameRules.RULE_DOINSOMNIA)) return 0;
         if (player instanceof ServerPlayer sp && (sp.isSpectator() || sp.isCreative())) return 0;
-        return trySpawnAt(level, player.blockPosition(), random);
+        if (InsomniaHunt.hunting(level, player) >= InsomniaHunt.CAP) return 0;
+        return trySpawnAt(level, player.blockPosition(), random, player);
     }
 
     /** The try itself, over {@code pos}: open sky, then the day or night chance, then a group above. */
     public static int trySpawnAt(ServerLevel level, BlockPos pos, RandomSource random) {
+        return trySpawnAt(level, pos, random, null);
+    }
+
+    /** {@link #trySpawnAt(ServerLevel, BlockPos, RandomSource)}, the phantoms hunting {@code quarry} when given. */
+    public static int trySpawnAt(ServerLevel level, BlockPos pos, RandomSource random, @Nullable LivingEntity quarry) {
         boolean skylit = level.dimensionType().hasSkyLight();
         // Vanilla also wants sea level or above, which a superflat world never reaches; the open sky is enough.
         if (skylit && !level.canSeeSky(pos)) return 0;
@@ -91,11 +102,20 @@ public final class InsomniaPhantoms {
         if (!NaturalSpawner.isValidEmptySpawnBlock(level, spawnAt, level.getBlockState(spawnAt), level.getFluidState(spawnAt), EntityType.PHANTOM)) {
             return 0;
         }
-        return spawnGroup(level, spawnAt, difficulty, day, random);
+        return spawnGroup(level, spawnAt, difficulty, day, random, quarry);
     }
 
     /** Vanilla's group of 1 to (difficulty + 1) phantoms; by day each gets Fire Resistance for good. */
     public static int spawnGroup(ServerLevel level, BlockPos at, DifficultyInstance difficulty, boolean day, RandomSource random) {
+        return spawnGroup(level, at, difficulty, day, random, null);
+    }
+
+    /**
+     * {@link #spawnGroup(ServerLevel, BlockPos, DifficultyInstance, boolean, RandomSource)}, the group hunting
+     * {@code quarry} when given ({@link InsomniaHunt}), and announcing itself with one loud screech.
+     */
+    public static int spawnGroup(ServerLevel level, BlockPos at, DifficultyInstance difficulty, boolean day, RandomSource random,
+                                 @Nullable LivingEntity quarry) {
         SpawnGroupData group = null;
         int count = 1 + random.nextInt(difficulty.getDifficulty().getId() + 1);
         int spawned = 0;
@@ -105,7 +125,9 @@ public final class InsomniaPhantoms {
             phantom.moveTo(at, 0.0F, 0.0F);
             group = phantom.finalizeSpawn(level, difficulty, MobSpawnType.NATURAL, group);
             if (day) phantom.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION, 0, false, false));
+            if (quarry != null) InsomniaHunt.mark(phantom, quarry);
             level.addFreshEntityWithPassengers(phantom);
+            if (spawned == 0) InsomniaHunt.screech(phantom);
             spawned++;
         }
         return spawned;
