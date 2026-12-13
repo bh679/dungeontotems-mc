@@ -7,6 +7,7 @@ import games.brennan.dungeontotems.curse.CurseTimers;
 import games.brennan.dungeontotems.curse.Curses;
 import games.brennan.dungeontotems.curse.RuleCurses;
 import games.brennan.dungeontotems.registry.TotemRegistries;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -15,6 +16,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 /**
  * What other mods may plug into Dungeon Totems.
@@ -24,7 +27,9 @@ import java.util.Optional;
  * reports what its mobs do that a curse's rule cares about: {@link #gave}, {@link #openedContainer},
  * {@link #ate}, and asks which a rule forbids ({@link #forbidsEating}, {@link #forbidsOpeningContainers},
  * {@link #forbidsHurting}) so its mobs can keep them. {@link #curseAsSaved} puts a curse on a player or
- * one of those mobs, as if a totem had just saved them. Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
+ * one of those mobs, as if a totem had just saved them. {@link #setPhantomShelter} says when someone is under
+ * cover from Insomnia's phantoms, which wait overhead until they step out (Dungeon Train: inside a carriage).
+ * Changing a signature here is a MAJOR version bump; adding one is MINOR.</p>
  */
 public final class DungeonTotemsApi {
 
@@ -42,6 +47,8 @@ public final class DungeonTotemsApi {
 
     private static volatile RescueTarget rescueTarget = player -> Optional.empty();
     private static volatile MobRescueTarget mobRescueTarget = mob -> Optional.empty();
+    private static volatile Predicate<LivingEntity> phantomShelter = DungeonTotemsApi::defaultSheltered;
+    private static final AtomicBoolean SHELTER_FAILURE_LOGGED = new AtomicBoolean();
 
     private DungeonTotemsApi() {}
 
@@ -73,6 +80,33 @@ public final class DungeonTotemsApi {
             games.brennan.dungeontotems.DungeonTotems.LOGGER.error("Void Totem mob rescue target failed", e);
             return Optional.empty();
         }
+    }
+
+    /**
+     * Replaces the test for "under cover from Insomnia's phantoms". Phantoms called by an Insomnia curse wait
+     * overhead while it holds, and swoop once their quarry has been in the open for a moment. With none set,
+     * {@link #defaultSheltered} is used; a replacement may call it for the cases it does not decide.
+     */
+    public static void setPhantomShelter(Predicate<LivingEntity> sheltered) {
+        phantomShelter = Objects.requireNonNull(sheltered, "sheltered");
+    }
+
+    /** Whether {@code entity} is under cover from Insomnia's phantoms. A failing test answers false. */
+    public static boolean shelteredFromPhantoms(LivingEntity entity) {
+        try {
+            return phantomShelter.test(entity);
+        } catch (RuntimeException e) {
+            if (SHELTER_FAILURE_LOGGED.compareAndSet(false, true)) {
+                DungeonTotems.LOGGER.error("Phantom shelter test failed (logged once)", e);
+            }
+            return false;
+        }
+    }
+
+    /** The default shelter: no sky above the eyes, in a dimension that has a sky. */
+    public static boolean defaultSheltered(LivingEntity entity) {
+        var level = entity.level();
+        return level.dimensionType().hasSkyLight() && !level.canSeeSky(BlockPos.containing(entity.getEyePosition()));
     }
 
     /** {@code mob} gave someone a gift: a Lonely (Generous) curse's timer starts again. */
