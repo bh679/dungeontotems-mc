@@ -37,7 +37,7 @@ public class TotemItem extends Item {
             return;
         }
         if (curse.isHeld()) tooltip.add(heldLine(curse, stack.getCount()).withStyle(ChatFormatting.RED));
-        if (curse.afterSaveTicks() > 0) tooltip.add(savedLine(curse, stack.getCount()).withStyle(ChatFormatting.GOLD));
+        if (curse.afterSaveTicks() != 0) tooltip.add(savedLine(curse, stack.getCount()).withStyle(ChatFormatting.GOLD));
     }
 
     /** The "Held:" line for a stack of {@code count}: its level (timer curses add their timer). */
