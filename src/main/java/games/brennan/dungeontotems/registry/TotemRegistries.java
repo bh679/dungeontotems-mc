@@ -50,9 +50,9 @@ public final class TotemRegistries {
     public static final DeferredHolder<MobEffect, MobEffect> HEARTBREAK = EFFECTS.register("heartbreak",
         () -> new HeartbreakEffect(0xB0213A));
 
-    /** You are a random animal while it lasts (see {@code morph/}). Milk does not cure it. */
+    /** You are a random animal while it lasts (see {@code morph/}). Milk cures it; another totem's pop doesn't. */
     public static final DeferredHolder<MobEffect, MobEffect> MORPHED = EFFECTS.register("morphed",
-        () -> new CurseEffect(MobEffectCategory.HARMFUL, 0x7A5CC8, false));
+        () -> new CurseEffect(MobEffectCategory.HARMFUL, 0x7A5CC8, true));
 
     /**
      * You are a zombie until you eat a golden apple while weakened, or die when it
