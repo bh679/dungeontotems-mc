@@ -14,6 +14,8 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -216,11 +218,27 @@ public final class Morphs {
         return player.level().noCollision(player, box);
     }
 
-    /** Monsters already chasing the player lose interest; {@link MorphEvents} stops new ones. */
+    /**
+     * Becoming a form ends the fight: old grudges are forgotten (only a hit made in the form provokes), and
+     * monsters already chasing the player lose interest unless they would hunt the form anyway. Brain mobs
+     * (piglins, hoglins) keep their target in a memory, so that goes too. {@link MorphEvents} stops new ones.
+     */
     private static void dropMonsterAggro(LivingEntity player) {
         AABB area = player.getBoundingBox().inflate(AGGRO_DROP_RADIUS);
-        for (Mob mob : player.level().getEntitiesOfClass(Mob.class, area, m -> m.getTarget() == player)) {
-            if (MorphEvents.ignoresMorphed(mob, player)) mob.setTarget(null);
+        for (Mob mob : player.level().getEntitiesOfClass(Mob.class, area, m -> m.getLastHurtByMob() == player)) {
+            mob.setLastHurtByMob(null);
         }
+        for (Mob mob : player.level().getEntitiesOfClass(Mob.class, area, m -> chases(m, player))) {
+            if (!MorphEvents.ignoresMorphed(mob, player)) continue;
+            mob.setTarget(null);
+            mob.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+        }
+    }
+
+    private static boolean chases(Mob mob, LivingEntity player) {
+        if (mob.getTarget() == player) return true;
+        Brain<?> brain = mob.getBrain();
+        return brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)
+            && brain.getMemory(MemoryModuleType.ATTACK_TARGET).orElse(null) == player;
     }
 }

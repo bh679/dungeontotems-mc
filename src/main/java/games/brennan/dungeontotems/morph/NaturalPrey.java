@@ -22,6 +22,9 @@ import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import org.slf4j.Logger;
@@ -31,7 +34,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -45,12 +47,13 @@ import java.util.function.Predicate;
  * is not a plain target goal (the warden, zoglins and piglins think with a brain; a vex copies its evoker; a
  * spider's goal only runs in the dark, when it would also pick a player).</p>
  */
+@EventBusSubscriber(modid = DungeonTotems.MOD_ID)
 public final class NaturalPrey {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Stand-ins of each form, one per level, built once; never added to the level. */
-    private static final Map<Level, Map<EntityType<?>, Optional<LivingEntity>>> STAND_INS = new WeakHashMap<>();
+    /** Stand-ins of each form, one per level, built once; never added to the level. Server thread only. */
+    private static final Map<Level, Map<EntityType<?>, Optional<LivingEntity>>> STAND_INS = new HashMap<>();
 
     private NaturalPrey() {}
 
@@ -87,6 +90,12 @@ public final class NaturalPrey {
     /** Mod-bus listener, added in {@link DungeonTotems}. */
     public static void register(RegisterDataMapTypesEvent event) {
         event.register(DATA_MAP);
+    }
+
+    /** A stand-in holds its level, so the cache would keep every closed world alive; drop them on unload. */
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof Level level) STAND_INS.remove(level);
     }
 
     /** True if {@code attacker} would hunt a real {@code form} where {@code player} stands. */
