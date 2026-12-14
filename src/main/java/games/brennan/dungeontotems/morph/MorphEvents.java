@@ -50,9 +50,10 @@ public final class MorphEvents {
     }
 
     /**
-     * Monsters leave a morphed player alone, unless the player hit them. Illagers (pillagers, vindicators,
-     * evokers) and sculk mobs ({@code #dungeontotems:hunts_zombie_players}: the warden, Deeper Darker's)
-     * still hunt a Zombified player.
+     * Monsters (and {@code #dungeontotems:ignores_morphed}: PlayerMob's echoes) leave a morphed player alone,
+     * unless the player hit them or they naturally hunt that animal ({@link NaturalPrey}: a zombie still goes
+     * for an iron golem, a guardian for a squid). Illagers (pillagers, vindicators, evokers) and sculk mobs
+     * ({@code #dungeontotems:hunts_zombie_players}: the warden, Deeper Darker's) still hunt a Zombified player.
      */
     @SubscribeEvent
     public static void onTarget(LivingChangeTargetEvent event) {
@@ -61,11 +62,13 @@ public final class MorphEvents {
     }
 
     public static boolean ignoresMorphed(LivingEntity attacker, LivingEntity player) {
-        if (Morphs.formOf(player).isEmpty()) return false;
-        if (!(attacker instanceof Enemy)) return false;
+        EntityType<?> form = Morphs.formOf(player).orElse(null);
+        if (form == null) return false;
+        if (!(attacker instanceof Enemy) && !attacker.getType().is(TotemRegistries.IGNORES_MORPHED)) return false;
         boolean hunter = attacker instanceof AbstractIllager || attacker.getType().is(TotemRegistries.HUNTS_ZOMBIE_PLAYERS);
         if (hunter && player.hasEffect(TotemRegistries.ZOMBIFIED)) return false;
-        return attacker.getLastHurtByMob() != player;
+        if (attacker.getLastHurtByMob() == player) return false;
+        return !NaturalPrey.hunts(attacker, player, form);
     }
 
     @SubscribeEvent

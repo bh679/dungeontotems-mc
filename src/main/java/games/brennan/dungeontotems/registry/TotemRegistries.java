@@ -139,6 +139,10 @@ public final class TotemRegistries {
     public static final TagKey<EntityType<?>> HUNTS_ZOMBIE_PLAYERS =
         TagKey.create(Registries.ENTITY_TYPE, DungeonTotems.id("hunts_zombie_players"));
 
+    /** Mobs that leave a morphed player alone as monsters do, though not monsters (PlayerMob's echoes); see {@code MorphEvents}. */
+    public static final TagKey<EntityType<?>> IGNORES_MORPHED =
+        TagKey.create(Registries.ENTITY_TYPE, DungeonTotems.id("ignores_morphed"));
+
     /** Mobs Dungeon Totems save and curse as they do players (PlayerMob's player mobs); see {@code TotemUsers}. */
     public static final TagKey<EntityType<?>> USES_TOTEMS =
         TagKey.create(Registries.ENTITY_TYPE, DungeonTotems.id("uses_totems"));

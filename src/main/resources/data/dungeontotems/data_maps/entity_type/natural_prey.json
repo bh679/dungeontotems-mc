@@ -1,0 +1,11 @@
+{
+  "values": {
+    "minecraft:warden": { "every": true, "except": ["minecraft:warden"] },
+    "minecraft:zoglin": { "every": true, "except": ["minecraft:zoglin", "minecraft:creeper"] },
+    "minecraft:piglin": { "forms": ["minecraft:hoglin", "minecraft:wither_skeleton"] },
+    "minecraft:piglin_brute": { "forms": ["minecraft:wither_skeleton"] },
+    "minecraft:spider": { "forms": ["minecraft:iron_golem"] },
+    "minecraft:cave_spider": { "forms": ["minecraft:iron_golem"] },
+    "minecraft:vex": { "forms": ["minecraft:villager", "minecraft:wandering_trader", "minecraft:iron_golem"] }
+  }
+}

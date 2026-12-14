@@ -12,7 +12,9 @@
     "InventoryMixin",
     "AbstractContainerMenuMixin",
     "SlotMixin",
-    "VillagerHostilesSensorMixin"
+    "VillagerHostilesSensorMixin",
+    "NearestAttackableTargetGoalAccessor",
+    "TargetingConditionsAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
