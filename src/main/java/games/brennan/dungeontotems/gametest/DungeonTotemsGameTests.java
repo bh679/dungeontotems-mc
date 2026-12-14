@@ -420,6 +420,27 @@ public final class DungeonTotemsGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY)
+    public static void tooltipsShowTheStacksRealLevel(GameTestHelper helper) {
+        checkLine(helper, TotemItem.heldLine(Curse.WEAKNESS, 1), "enchantment.level.1");
+        checkLine(helper, TotemItem.savedLine(Curse.WEAKNESS, 2), "enchantment.level.2");
+        checkLine(helper, TotemItem.heldLine(Curse.SLOWNESS, 3), "enchantment.level.3");
+        for (int count = 1; count <= 3; count++) {
+            int hearts = 3 * count;
+            checkHearts(helper, TotemItem.heldLine(Curse.HEARTBREAK, count), hearts);
+            checkHearts(helper, TotemItem.savedLine(Curse.HEARTBREAK, count), hearts);
+        }
+        var pacifism = (net.minecraft.network.chat.contents.TranslatableContents) TotemItem.heldLine(Curse.PACIFISM, 1).getContents();
+        check(helper, pacifism.getArgs().length == 0, "a curse with no levels shows no level");
+        helper.succeed();
+    }
+
+    /** A Heartbreak line's argument is {@code hearts}. */
+    private static void checkHearts(GameTestHelper helper, net.minecraft.network.chat.Component line, int hearts) {
+        var contents = (net.minecraft.network.chat.contents.TranslatableContents) line.getContents();
+        check(helper, Integer.valueOf(hearts).equals(contents.getArgs()[0]), contents.getKey() + " should say -" + hearts + ", says " + contents.getArgs()[0]);
+    }
+
     /** A tooltip line's first argument is {@code levelKey}, and its second (if given) is {@code seconds}. */
     private static void checkLine(GameTestHelper helper, net.minecraft.network.chat.Component line, String levelKey, int... seconds) {
         var contents = (net.minecraft.network.chat.contents.TranslatableContents) line.getContents();
@@ -1588,6 +1609,19 @@ public final class DungeonTotemsGameTests {
         player.removeEffectsCuredBy(net.neoforged.neoforge.common.EffectCures.MILK);
         check(helper, player.hasEffect(TotemRegistries.RAGE), "milk should not lift rage");
         check(helper, !player.hasEffect(TotemRegistries.HEARTBREAK), "milk does lift heartbreak");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void milkEndsMorphed(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Curses.pop(player, Curse.MORPHING, 1);
+        check(helper, player.hasEffect(TotemRegistries.MORPHED), "a Morphing pop should morph you");
+        player.removeEffectsCuredBy(net.neoforged.neoforge.common.EffectCures.PROTECTED_BY_TOTEM);
+        check(helper, player.hasEffect(TotemRegistries.MORPHED), "another totem's pop should not lift Morphed");
+        player.removeEffectsCuredBy(net.neoforged.neoforge.common.EffectCures.MILK);
+        check(helper, !player.hasEffect(TotemRegistries.MORPHED), "milk should lift Morphed");
+        check(helper, Morphs.formOf(player).isEmpty(), "milk should end the form");
         helper.succeed();
     }
 

@@ -17,7 +17,7 @@ through the approval gates (plan, test, merge) with full human oversight at each
     something, 60/40/30 s) and Loneliness (give a gift, 90/50/30 s) timers by level, level I while held, I for 1 min
     after letting go, II for 5 min after a save. After a save a curse's own damage stops at half a heart
     and restarts that curse.
-  - AFTER (curse only after the save): Blindness (30 s), Morphing (random animal form, 30 s), Zombified
+  - AFTER (curse only after the save): Blindness (30 s), Morphing (random animal form, 30 s; milk cures it), Zombified
     (zombie form; golden apple while weakened within 10 min or die).
   - NARROW (one death only, no curse): Void (chorus-fruit hop near the last safe ground, or the API rescue
     target), Feather (falls), Boom (explosions), Fire (fire and lava, keeps Fire Resistance).
