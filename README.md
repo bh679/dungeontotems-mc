@@ -34,8 +34,8 @@ border is the countdown: it drains from the curse's colour to grey, then flashes
 Melon Diet or Restraint while holding the totem and it pops, saving you, with a line in chat.
 
 For its time after a save, a curse can't kill you: a broken rule, a missed timer or Breathless drowning
-leaves you on half a heart, and starts that curse over at its full time. Food off the Melon Diet doesn't
-fill you. Those after-save curses come back after you respawn; held ones don't.
+leaves you on half a heart, and starts that curse over at its full time (the Melon Diet's timer just
+runs on). Food off the Melon Diet doesn't fill you. Those after-save curses come back after you respawn; held ones don't.
 Milk doesn't lift the Morphed, Zombified, Rage or other rule curses. Hover a curse in the inventory to see
 the hearts taken, the cure, the rule or the seconds left.
 

@@ -20,7 +20,7 @@ import java.util.Map;
 /**
  * After a totem has saved you, its curse can't kill you: for the curse's after-save time, its own damage
  * (a broken rule, a missed Rage or Lonely timer) stops at half a heart. Each time it
- * does, the curse starts over at its full after-save time.
+ * does, the curse starts over at its full after-save time, except the Melon Diet, whose timer runs on.
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID)
 public final class SavedCurseShield {
@@ -46,12 +46,16 @@ public final class SavedCurseShield {
         float spare = Math.max(0.0F, player.getHealth() + player.getAbsorptionAmount() - HALF_HEART);
         if (event.getAmount() <= spare) return;
         event.setAmount(spare);
-        MobEffectInstance current = player.getEffect(curse.effect());
-        int amplifier = current == null ? curse.afterSaveAmplifier() : current.getAmplifier();
-        Curses.markSaved(player, curse, Curses.apply(player, curse, amplifier, curse.afterSaveTicks()));
+        if (curse != Curse.MELON_DIET) startOver(player, curse);
         if (curse.isRule() && player instanceof ServerPlayer sp) {
             sp.displayClientMessage(Component.translatable("message.dungeontotems.spared",
                 curse.effect().value().getDisplayName()), false);
         }
+    }
+
+    private static void startOver(LivingEntity player, Curse curse) {
+        MobEffectInstance current = player.getEffect(curse.effect());
+        int amplifier = current == null ? curse.afterSaveAmplifier() : current.getAmplifier();
+        Curses.markSaved(player, curse, Curses.apply(player, curse, amplifier, curse.afterSaveTicks()));
     }
 }
