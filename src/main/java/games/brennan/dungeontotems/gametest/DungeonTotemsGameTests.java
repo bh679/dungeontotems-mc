@@ -332,6 +332,27 @@ public final class DungeonTotemsGameTests {
     }
 
     @GameTest(template = EMPTY)
+    public static void brokenMelonDietAfterASaveKeepsItsTimer(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        int left = 600; // well short of the full 10 minutes, so a restart would show
+        Curses.markSaved(player, Curse.MELON_DIET, Curses.apply(player, Curse.MELON_DIET, 0, left));
+        long savedUntil = player.getData(TotemRegistries.SAVED_UNTIL).get(Curse.MELON_DIET.name());
+        for (int meal = 1; meal <= 2; meal++) {
+            player.setHealth(20.0F);
+            player.invulnerableTime = 0;
+            EventHooks.onItemUseFinish(player, new ItemStack(Items.BREAD), 0, ItemStack.EMPTY);
+            tick(player, 2);
+            check(helper, player.isAlive(), "bread can't kill you after a save, meal " + meal);
+            check(helper, player.getHealth() == 1.0F, "should be on half a heart, was " + player.getHealth());
+            MobEffectInstance diet = player.getEffect(TotemRegistries.MELON_DIET);
+            check(helper, diet != null && diet.getDuration() <= left, "bread should not restart the Melon Diet, it has " + diet);
+            check(helper, player.getData(TotemRegistries.SAVED_UNTIL).get(Curse.MELON_DIET.name()) == savedUntil,
+                "bread should not move when the protection ends");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
     public static void foodOffTheMelonDietDoesNotFillYou(GameTestHelper helper) {
         ServerPlayer player = holding(helper, Curse.MELON_DIET);
         player.getFoodData().setFoodLevel(10);
