@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_void_totem": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "items": "dungeontotems:void_totem" } ] }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "dungeontotems:holy_senity_totem" }
+    }
+  },
+  "requirements": [ [ "has_void_totem", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "dungeontotems:holy_senity_totem" ] }
+}

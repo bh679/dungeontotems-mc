@@ -21,6 +21,9 @@ through the approval gates (plan, test, merge) with full human oversight at each
     (zombie form; golden apple while weakened within 10 min or die).
   - NARROW (one death only, no curse): Void (chorus-fruit hop near the last safe ground, or the API rescue
     target), Feather (falls), Boom (explosions), Fire (fire and lava, keeps Fire Resistance).
+  - HOLY: Holy Senity, crafted only (`recipe/HolySenityRecipe`, the mod's one recipe): vanilla totem in the
+    middle, Void Totems on its 4 sides, Feather, Boom, Fire and one curse totem in the corners in any order. Saves
+    from every death but `/kill`, no curse; on a void death it rescues like the Void Totem.
   Curse totems are named "Totem of X"; the narrow ones "X Totem". After-save curses survive death.
   Stacking (`Curse.maxStack`): Weakness 2; Fatigue, Heartbreak, Hunger, Slowness, Rage, Lonely 3; rest 1.
   Each totem in a held stack adds a level, held and after the save; a pop uses one.

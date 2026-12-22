@@ -9,6 +9,7 @@ import games.brennan.dungeontotems.advancement.TotemTriggers;
 import games.brennan.dungeontotems.effect.CurseEffect;
 import games.brennan.dungeontotems.effect.CurseTriggerEffect;
 import games.brennan.dungeontotems.effect.HeartbreakEffect;
+import games.brennan.dungeontotems.recipe.HolySenityRecipe;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
@@ -22,6 +23,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -41,6 +43,11 @@ public final class TotemRegistries {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(DungeonTotems.MOD_ID);
     private static final DeferredRegister<MobEffect> EFFECTS =
         DeferredRegister.create(Registries.MOB_EFFECT, DungeonTotems.MOD_ID);
+    private static final DeferredRegister<RecipeSerializer<?>> RECIPE_SERIALIZERS =
+        DeferredRegister.create(Registries.RECIPE_SERIALIZER, DungeonTotems.MOD_ID);
+    /** Holy Senity's recipe: shaped, with one of each corner totem (see {@code recipe/HolySenityRecipe}). */
+    public static final DeferredHolder<RecipeSerializer<?>, HolySenityRecipe.Serializer> HOLY_SENITY_RECIPE =
+        RECIPE_SERIALIZERS.register("holy_senity", () -> HolySenityRecipe.Serializer.INSTANCE);
     private static final DeferredRegister<Potion> POTIONS =
         DeferredRegister.create(Registries.POTION, DungeonTotems.MOD_ID);
     private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
@@ -173,6 +180,7 @@ public final class TotemRegistries {
         ITEMS.register(modBus);
         EFFECTS.register(modBus);
         POTIONS.register(modBus);
+        RECIPE_SERIALIZERS.register(modBus);
         ATTACHMENTS.register(modBus);
         TotemTriggers.register(modBus);
         TotemAdvancements.register(modBus);
@@ -183,7 +191,8 @@ public final class TotemRegistries {
         Map<Curse, DeferredItem<TotemItem>> totems = new EnumMap<>(Curse.class);
         for (Curse curse : Curse.values()) {
             totems.put(curse, ITEMS.register(curse.itemName(),
-                () -> new TotemItem(curse, new Item.Properties().stacksTo(curse.maxStack()).rarity(Rarity.UNCOMMON))));
+                () -> new TotemItem(curse, new Item.Properties().stacksTo(curse.maxStack())
+                    .rarity(curse.isHoly() ? Rarity.EPIC : Rarity.UNCOMMON))));
         }
         return Map.copyOf(totems);
     }

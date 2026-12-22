@@ -33,7 +33,7 @@ public final class CurseTrials {
     /** From {@code TotemPop}: a dungeon totem saved the player. */
     public static void onPop(ServerPlayer player, Curse curse) {
         TotemTriggers.TOTEM_POPPED.get().trigger(player, curse.key());
-        if (curse.isNarrow()) {
+        if (curse.isCurseFree()) {
             TotemTriggers.CURSE_SURVIVED.get().trigger(player, curse.key());
         } else if (!trials(player).contains(curse.key())) {
             List<String> trials = new ArrayList<>(trials(player));

@@ -775,6 +775,87 @@ public final class DungeonTotemsGameTests {
         helper.succeed();
     }
 
+    // ---- holy senity ----
+
+    @GameTest(template = EMPTY)
+    public static void holySenitySavesFromEverythingAndLeavesNoCurse(GameTestHelper helper) {
+        List<java.util.function.Function<ServerPlayer, DamageSource>> deaths = List.of(
+            p -> p.damageSources().generic(), p -> p.damageSources().fall(), p -> p.damageSources().explosion(null, null),
+            p -> p.damageSources().lava(), p -> p.damageSources().inFire(), p -> p.damageSources().magic(),
+            p -> p.damageSources().wither(), p -> p.damageSources().starve());
+        for (var death : deaths) {
+            ServerPlayer player = holding(helper, Curse.HOLY_SENITY);
+            DamageSource source = death.apply(player);
+            player.hurt(source, LETHAL);
+            check(helper, player.isAlive(), "Holy Senity should save from " + source.getMsgId());
+            check(helper, player.getMainHandItem().isEmpty(), "Holy Senity should be used up by " + source.getMsgId());
+            check(helper, player.hasEffect(MobEffects.FIRE_RESISTANCE), "Holy Senity gives Fire Resistance");
+            check(helper, player.getActiveEffects().stream().noneMatch(e -> Curses.curseOf(e) != null), "no curse from Holy Senity");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void holySenityHopsOutOfTheVoid(GameTestHelper helper) {
+        Vec3 target = helper.absoluteVec(new Vec3(2.5, 2, 2.5));
+        DungeonTotemsApi.setRescueTarget(p -> Optional.of(target));
+        try {
+            ServerPlayer player = holding(helper, Curse.HOLY_SENITY);
+            player.teleportTo(player.getX(), player.level().getMinBuildHeight() - 70, player.getZ());
+            player.hurt(player.damageSources().fellOutOfWorld(), LETHAL);
+            check(helper, player.isAlive(), "Holy Senity should save from the void");
+            check(helper, player.position().distanceTo(target) < 0.01, "player should be at the target, was " + player.position());
+        } finally {
+            DungeonTotemsApi.setRescueTarget(p -> Optional.empty());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void holySenityStaysPutForOtherDeaths(GameTestHelper helper) {
+        ServerPlayer player = holding(helper, Curse.HOLY_SENITY);
+        Vec3 before = player.position();
+        player.hurt(player.damageSources().generic(), LETHAL);
+        check(helper, player.position().distanceTo(before) < 0.01, "only a void death moves you, moved to " + player.position());
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void holySenityDoesNotStopKillCommands(GameTestHelper helper) {
+        ServerPlayer player = holding(helper, Curse.HOLY_SENITY);
+        player.kill();
+        check(helper, !player.isAlive(), "/kill should still kill");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void holySenityCraftsFromNineTotems(GameTestHelper helper) {
+        var level = helper.getLevel();
+        check(helper, craft(level, Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.RAGE).is(TotemRegistries.TOTEMS.get(Curse.HOLY_SENITY).get()),
+            "the corners in one order should craft Holy Senity");
+        check(helper, craft(level, Curse.MORPHING, Curse.FIRE, Curse.FEATHER, Curse.BOOM).is(TotemRegistries.TOTEMS.get(Curse.HOLY_SENITY).get()),
+            "the corners in another order should craft it too");
+        check(helper, craft(level, Curse.FEATHER, Curse.FEATHER, Curse.FIRE, Curse.RAGE).isEmpty(), "two feathers should craft nothing");
+        check(helper, craft(level, Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.VOID).isEmpty(), "a fifth void should craft nothing");
+        helper.succeed();
+    }
+
+    /** The 3x3 grid: a vanilla totem in the middle, void on its sides, these four in the corners (reading order). */
+    private static ItemStack craft(net.minecraft.server.level.ServerLevel level, Curse... corners) {
+        ItemStack voidTotem = new ItemStack(TotemRegistries.TOTEMS.get(Curse.VOID).get());
+        List<ItemStack> grid = List.of(
+            totem(corners[0]), voidTotem.copy(), totem(corners[1]),
+            voidTotem.copy(), new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING), voidTotem.copy(),
+            totem(corners[2]), voidTotem.copy(), totem(corners[3]));
+        var input = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, grid);
+        return level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level)
+            .map(recipe -> recipe.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
+    }
+
+    private static ItemStack totem(Curse curse) {
+        return new ItemStack(TotemRegistries.TOTEMS.get(curse).get());
+    }
+
     // ---- feather ----
 
     @GameTest(template = EMPTY)
@@ -1765,7 +1846,8 @@ public final class DungeonTotemsGameTests {
             "before launch, only a dev run's property loads the tab");
         check(helper, TotemAdvancements.isLaunched(true, null), "a launched release loads it");
         Map<ResourceLocation, Resource> files = helper.getLevel().getServer().getResourceManager()
-            .listResources("advancement", path -> path.getNamespace().equals(DungeonTotems.MOD_ID) && path.getPath().endsWith(".json"));
+            .listResources("advancement", path -> path.getNamespace().equals(DungeonTotems.MOD_ID) && path.getPath().endsWith(".json")
+                && !path.getPath().startsWith("advancement/recipes/")); // recipe unlocks aren't the tab
         check(helper, files.size() == TabComplete.TAB.size() + 1, "expected every advancement file, found " + files.keySet());
         List<ResourceLocation> ungated = new ArrayList<>();
         files.forEach((path, resource) -> {

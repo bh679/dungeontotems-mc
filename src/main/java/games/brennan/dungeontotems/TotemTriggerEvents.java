@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
@@ -44,14 +45,21 @@ public final class TotemTriggerEvents {
             if (!saves(totem.curse(), source)) continue;
 
             TotemPop.pop(entity, held, totem.curse());
-            if (totem.curse() == Curse.VOID) VoidRescue.rescue(entity);
+            if (rescuesFromVoid(totem.curse(), source)) VoidRescue.rescue(entity);
             return true;
         }
         return false;
     }
 
+    /** The Void Totem, and Holy Senity on a fall out of the world, put you back on safe ground. */
+    static boolean rescuesFromVoid(Curse curse, DamageSource source) {
+        if (curse == Curse.VOID) return true;
+        return curse.isHoly() && source.is(DamageTypes.FELL_OUT_OF_WORLD);
+    }
+
     /** Whether a totem with this curse saves you from this death. */
     static boolean saves(Curse curse, DamageSource source) {
+        if (curse.isHoly()) return !source.is(DamageTypes.GENERIC_KILL);
         if (curse.isNarrow()) return curse.narrowlySaves(source);
         return !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }

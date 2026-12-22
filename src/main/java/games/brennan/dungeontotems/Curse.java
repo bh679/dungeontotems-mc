@@ -21,6 +21,7 @@ import java.util.function.Supplier;
  *   <li>{@link Kind#AFTER}: nothing while held; the curse starts when it saves you. Zombified's has no
  *       timer ({@link MobEffectInstance#INFINITE_DURATION}): it lasts until cured, or until you die.</li>
  *   <li>{@link Kind#NARROW}: saves you from one kind of death only, and leaves no curse.</li>
+ *   <li>{@link Kind#HOLY}: saves you from every death but {@code /kill}, and leaves no curse.</li>
  * </ul>
  */
 public enum Curse {
@@ -56,9 +57,11 @@ public enum Curse {
     /** Saves you only from explosions. */
     BOOM("boom_totem", Kind.NARROW, null, 0, 0, 0),
     /** Saves you only from fire and lava, and keeps the pop's Fire Resistance. */
-    FIRE("fire_totem", Kind.NARROW, null, 0, 0, 0);
+    FIRE("fire_totem", Kind.NARROW, null, 0, 0, 0),
+    /** Holy Senity: crafted from nine totems, saves you from every death but {@code /kill}, and leaves no curse. */
+    HOLY_SENITY("holy_senity_totem", Kind.HOLY, null, 0, 0, 0);
 
-    public enum Kind { HELD, AFTER, NARROW }
+    public enum Kind { HELD, AFTER, NARROW, HOLY }
 
     private final String itemName;
     private final Kind kind;
@@ -153,6 +156,16 @@ public enum Curse {
         return kind == Kind.NARROW;
     }
 
+    /** Holy Senity: saves from everything, leaves no curse. */
+    public boolean isHoly() {
+        return kind == Kind.HOLY;
+    }
+
+    /** Leaves no curse when it saves you: the narrow totems and Holy Senity. */
+    public boolean isCurseFree() {
+        return effect == null;
+    }
+
     /** Rage and Lonely: a timer to beat ({@code curse/CurseTimers}), its length set by the level. */
     public boolean isTimed() {
         return this == RAGE || this == LONELINESS;
@@ -168,7 +181,7 @@ public enum Curse {
         return this == PACIFISM || this == MELON_DIET || this == RESTRAINT;
     }
 
-    /** Whether the pop gives Fire Resistance: every totem but the narrow ones, except Fire. */
+    /** Whether the pop gives Fire Resistance: every totem but the narrow ones, except Fire (Holy Senity gives it). */
     public boolean givesFireResistance() {
         return !isNarrow() || this == FIRE;
     }
