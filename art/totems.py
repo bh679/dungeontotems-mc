@@ -1,4 +1,4 @@
-"""The fourteen totems (16x16). Each is a grid over the vanilla totem's shape.
+"""The totems (16x16). Each is a grid over the vanilla totem's shape.
 
 Grid keys: '0'..'6' are body tones darkest to lightest (the vanilla totem's own
 seven), 'g'/'h' its light/dark eye pixels, '.' transparent, and any other letter
@@ -326,6 +326,24 @@ def fire(vanilla: Vanilla) -> Image.Image:
     return over(flames, render(VANILLA, palette))
 
 
+def holy_senity(vanilla: Vanilla) -> Image.Image:
+    """White gold with golden eyes, a gold halo on the top row, and the Feather Totem's Allay wings in gold."""
+    wings = Image.new("RGBA", (16, 16))
+    wings.alpha_composite(ImageOps.mirror(vanilla.load("entity/allay/allay.png").crop((16, 22, 24, 27))), (0, 3))
+    wings.alpha_composite(ImageOps.mirror(wings))
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = wings.getpixel((x, y))
+            if a:
+                light = (r + g + b) / 3 / 255
+                wings.putpixel((x, y), (255, round(200 + 50 * light), round(90 + 120 * light), a))
+    grid = list(VANILLA)
+    grid[0] = "....aaaaaaaa...."
+    palette = {**ramp("8a6a2a", "b8954a", "dcc27a", "ecd99a", "f8efc4", "fdf8e2", "ffffff"),
+               **cols(g="ffe066", h="ffb020", a="ffd84a")}
+    return over(wings, render(grid, palette))
+
+
 def pig_head_alternate(vanilla: Vanilla) -> Image.Image:
     """Unused alternate Morphing design: big-snout pig head on the gold body."""
     head = [
@@ -361,4 +379,5 @@ TOTEMS = {
     "breathlessness_totem": breathlessness,
     "insomnia_totem": insomnia,
     "fire_totem": fire,
+    "holy_senity_totem": holy_senity,
 }

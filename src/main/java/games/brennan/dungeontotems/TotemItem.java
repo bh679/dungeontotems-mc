@@ -32,6 +32,10 @@ public class TotemItem extends Item {
      */
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+        if (curse.isHoly()) {
+            tooltip.add(Component.translatable("item.dungeontotems." + curse.itemName() + ".curse").withStyle(ChatFormatting.GOLD));
+            return;
+        }
         if (curse.isNarrow()) {
             tooltip.add(Component.translatable("item.dungeontotems." + curse.itemName() + ".curse").withStyle(ChatFormatting.DARK_AQUA));
             return;
