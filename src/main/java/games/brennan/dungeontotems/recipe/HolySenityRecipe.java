@@ -19,10 +19,13 @@ import java.util.List;
  * Holy Senity: a vanilla totem in the middle, Void Totems on its four sides, and in the corners a Feather, a
  * Boom, a Fire and one curse totem, in any order.
  *
- * <p>A shaped recipe whose corner ingredient is {@code #dungeontotems:holy_senity_corners}, so the recipe book
- * and recipe viewers show it with the corners cycling. {@link #matches} then asks for one of each corner.</p>
+ * <p>A shaped recipe with each corner totem in a corner of its own, so the recipe book and recipe viewers show,
+ * ask for and fill in one of each. {@link #matches} also takes the corners in any other order.</p>
  */
 public class HolySenityRecipe extends ShapedRecipe {
+
+    /** The slots, in reading order, that take only what the recipe shows there. */
+    private static final int[] MIDDLE_AND_SIDES = {1, 3, 4, 5, 7};
 
     public HolySenityRecipe(ShapedRecipe shaped) {
         super(shaped.getGroup(), shaped.category(), shaped.pattern, shaped.getResultItem(null), shaped.showNotification());
@@ -30,7 +33,10 @@ public class HolySenityRecipe extends ShapedRecipe {
 
     @Override
     public boolean matches(CraftingInput input, Level level) {
-        if (!super.matches(input, level) || input.width() != 3 || input.height() != 3) return false;
+        if (input.width() != 3 || input.height() != 3) return false;
+        for (int slot : MIDDLE_AND_SIDES) {
+            if (!getIngredients().get(slot).test(input.getItem(slot))) return false;
+        }
         List<Curse> corners = new ArrayList<>(4);
         for (int[] at : new int[][] {{0, 0}, {2, 0}, {0, 2}, {2, 2}}) corners.add(curseOf(input.getItem(at[0], at[1])));
         return cornersMatch(corners);
