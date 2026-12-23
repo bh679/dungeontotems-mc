@@ -2,10 +2,12 @@ package games.brennan.dungeontotems.gametest;
 
 import games.brennan.dungeontotems.Curse;
 import games.brennan.dungeontotems.DungeonTotems;
+import games.brennan.dungeontotems.curse.CurseMemory;
 import games.brennan.dungeontotems.curse.Curses;
 import games.brennan.dungeontotems.curse.ZombieDiet;
 import games.brennan.dungeontotems.curse.ZombieFear;
 import games.brennan.dungeontotems.curse.ZombieGibberish;
+import games.brennan.dungeontotems.curse.ZombieHunger;
 import games.brennan.dungeontotems.curse.ZombiePack;
 import games.brennan.dungeontotems.morph.MorphEvents;
 import games.brennan.dungeontotems.morph.Morphs;
@@ -57,6 +59,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.EffectCures;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
@@ -133,7 +136,7 @@ public final class ZombieGameTests {
         startEating(player, flesh);
         player.addEffect(new MobEffectInstance(MobEffects.HUNGER, 600)); // the 80% roll, landed
         EventHooks.onItemUseFinish(player, flesh, 0, ItemStack.EMPTY);
-        check(helper, !player.hasEffect(MobEffects.HUNGER), "rotten flesh should not make a zombie hungry");
+        check(helper, ZombieHunger.isOurs(player.getEffect(MobEffects.HUNGER)), "rotten flesh should leave only a zombie's own hunger");
         helper.succeed();
     }
 
@@ -688,6 +691,110 @@ public final class ZombieGameTests {
         helper.succeedWhen(() -> check(helper,
             villager.getBrain().getMemory(MemoryModuleType.NEAREST_HOSTILE).filter(player::equals).isPresent(),
             "the villager should sense the Zombified player as a hostile"));
+    }
+
+    // ---- hunger ----
+
+    @GameTest(template = EMPTY)
+    public static void aZombieHasHungerUntilCured(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        zombify(player);
+        tick(player);
+        check(helper, zombieHungry(player), "a Zombified player should have Hunger");
+        check(helper, player.getEffect(MobEffects.HUNGER).getAmplifier() == 0, "it should be Hunger I");
+        player.removeEffectsCuredBy(EffectCures.MILK);
+        check(helper, zombieHungry(player), "milk should leave it");
+        player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 400));
+        EventHooks.onItemUseFinish(player, new ItemStack(Items.GOLDEN_APPLE), 0, ItemStack.EMPTY);
+        check(helper, !ZombieDiet.isZombie(player), "sanity: cured");
+        check(helper, !player.hasEffect(MobEffects.HUNGER), "the cure should lift it at once");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void zombieHungerEndsHoweverZombifiedEnds(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        zombify(player);
+        tick(player);
+        player.removeEffect(TotemRegistries.ZOMBIFIED); // a command
+        tick(player);
+        check(helper, !player.hasEffect(MobEffects.HUNGER), "no longer Zombified, no longer hungry");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void zombieHungerReturnsAfterATotemClearsIt(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        zombify(player);
+        tick(player);
+        player.removeEffectsCuredBy(EffectCures.PROTECTED_BY_TOTEM);
+        check(helper, !player.hasEffect(MobEffects.HUNGER), "sanity: a totem clears it");
+        tick(player);
+        check(helper, zombieHungry(player), "it should come back while still Zombified");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void hungerFromElsewhereOutlivesTheCure(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        player.addEffect(new MobEffectInstance(MobEffects.HUNGER, 600));
+        zombify(player);
+        tick(player);
+        player.removeEffect(TotemRegistries.ZOMBIFIED);
+        tick(player);
+        check(helper, player.hasEffect(MobEffects.HUNGER), "Hunger from elsewhere is not the curse's to lift");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void theHungerTotemsCurseWinsOverZombieHunger(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        zombify(player);
+        tick(player);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(TotemRegistries.TOTEMS.get(Curse.HUNGER).get()));
+        tick(player);
+        check(helper, Curses.curseOf(player.getEffect(MobEffects.HUNGER)) == Curse.HUNGER, "holding the totem should give its own curse");
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        tick(player);
+        tick(player);
+        check(helper, zombieHungry(player), "a zombie's hunger should return once it is let go");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void pufferfishLeavesAZombieItsOwnHunger(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        zombify(player);
+        tick(player);
+        ItemStack fish = new ItemStack(Items.PUFFERFISH);
+        check(helper, !startEating(player, fish), "sanity: a zombie eats pufferfish");
+        player.addEffect(new MobEffectInstance(MobEffects.HUNGER, 300, 2));
+        EventHooks.onItemUseFinish(player, fish, 0, ItemStack.EMPTY);
+        check(helper, zombieHungry(player), "still the zombie's own Hunger");
+        check(helper, player.getEffect(MobEffects.HUNGER).getAmplifier() == 0, "back to Hunger I");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void zombieHungerDoesNotFollowYouThroughDeath(GameTestHelper helper) {
+        ServerPlayer dead = player(helper);
+        zombify(dead);
+        tick(dead);
+        Curses.markSaved(dead, Curse.HUNGER, 600); // an earlier Totem of Hunger save, still running
+        ServerPlayer respawned = player(helper);
+        CurseMemory.onClone(new PlayerEvent.Clone(respawned, dead, true));
+        CurseMemory.onRespawn(new PlayerEvent.PlayerRespawnEvent(respawned, false));
+        check(helper, !respawned.hasEffect(MobEffects.HUNGER), "a zombie's hunger should end with the life");
+        helper.succeed();
+    }
+
+    private static boolean zombieHungry(ServerPlayer player) {
+        return ZombieHunger.isOurs(player.getEffect(MobEffects.HUNGER));
+    }
+
+    /** Long enough for one hunger check. */
+    private static void tick(ServerPlayer player) {
+        for (int i = 0; i < ZombieHunger.CHECK_TICKS; i++) player.doTick();
     }
 
     private static void zombify(ServerPlayer player) {

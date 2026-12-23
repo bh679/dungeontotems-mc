@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * A Zombified player eats only what a zombie would: raw meat, raw fish and rotten flesh
  * ({@code #dungeontotems:zombie_food}), plus golden apples, which are the cure. Nothing in that list
- * gives them Hunger (a zombie's stomach is used to it); pufferfish still poisons. Drinks are untouched,
+ * adds to the Hunger being a zombie gives them ({@link ZombieHunger}); pufferfish still poisons. Drinks are untouched,
  * so a Weakness potion still works. Suspicious stew can be eaten for its effect, without filling you up ({@link ZombieStew}).
  */
 @EventBusSubscriber(modid = DungeonTotems.MOD_ID)
@@ -35,7 +35,7 @@ public final class ZombieDiet {
 
     public static final TagKey<Item> ZOMBIE_FOOD = TagKey.create(Registries.ITEM, DungeonTotems.id("zombie_food"));
 
-    /** Zombified players who started eating while already hungry, so their Hunger is not ours to lift. */
+    /** Zombified players who started eating with a Hunger from elsewhere, which the meal must leave alone. */
     private static final Set<UUID> HUNGRY_BEFORE = ConcurrentHashMap.newKeySet();
 
     private ZombieDiet() {}
@@ -66,7 +66,8 @@ public final class ZombieDiet {
         if (refuses(player, event.getItem())) {
             event.setCanceled(true);
             tell(player);
-        } else if (isZombie(player) && player.hasEffect(MobEffects.HUNGER)) {
+        } else if (isZombie(player) && player.hasEffect(MobEffects.HUNGER)
+            && !ZombieHunger.isOurs(player.getEffect(MobEffects.HUNGER))) {
             HUNGRY_BEFORE.add(player.getUUID());
         }
     }
@@ -76,7 +77,9 @@ public final class ZombieDiet {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         boolean hungryBefore = HUNGRY_BEFORE.remove(player.getUUID());
         if (!isZombie(player) || hungryBefore || !event.getItem().is(ZOMBIE_FOOD)) return;
-        player.removeEffect(MobEffects.HUNGER);
+        if (ZombieHunger.isOurs(player.getEffect(MobEffects.HUNGER))) return;
+        player.removeEffect(MobEffects.HUNGER); // the food's
+        ZombieHunger.update(player);
     }
 
     @SubscribeEvent
