@@ -13,6 +13,7 @@ import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
@@ -21,6 +22,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -45,8 +47,9 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Development only ({@code ./gradlew runSelfTest -Dholy=true}): in a fresh flat world a real client crafts Holy
- * Senity at a crafting table (corners shuffled), shows its tooltip, then lets it save the player from lava and
+ * Development only ({@code ./gradlew runSelfTest -Dholy=true}): in a fresh flat world a real client asks the
+ * recipe book for Holy Senity (without, then with, one of each corner), crafts it at a crafting table (corners
+ * shuffled), shows its tooltip, then lets it save the player from lava and
  * from the void, and checks {@code /kill} still kills. Each step is screenshotted
  * ({@code screenshots/selftest_holy_*}) and reported to {@code selftest/holy.txt}, then the client quits.
  */
@@ -54,6 +57,7 @@ import java.util.function.Predicate;
 public final class HolySenitySelfTest {
 
     static final boolean ENABLED = !System.getProperty("dungeontotems.selftest.holy", "").isEmpty();
+    private static final ResourceLocation RECIPE = ResourceLocation.fromNamespaceAndPath(DungeonTotems.MOD_ID, "holy_senity_totem");
     private static final int WARM_UP_TICKS = 100;
     private static final int STEP_TICKS = 60;
     private static final int ACT = 20;
@@ -64,7 +68,14 @@ public final class HolySenitySelfTest {
 
     private interface Act { void run(Minecraft minecraft, ServerPlayer player); }
 
+    private static final int BOOK_STEPS = 2;
+    private static final int TOOLTIP_STEP = BOOK_STEPS + 2;
+
     private static final List<Step> STEPS = List.of(
+        new Step("book needs one of each", (minecraft, player) -> placeFromBook(minecraft), player ->
+            player.containerMenu instanceof CraftingMenu menu && menu.slots.subList(0, 10).stream().noneMatch(slot -> slot.hasItem())),
+        new Step("book fills one of each", (minecraft, player) -> placeFromBook(minecraft), player ->
+            player.containerMenu instanceof CraftingMenu menu && menu.getSlot(0).getItem().is(holy())),
         new Step("grid shows Holy Senity", (minecraft, player) -> {}, player ->
             player.containerMenu instanceof CraftingMenu menu && menu.getSlot(0).getItem().is(holy())),
         new Step("shift-click crafts it", (minecraft, player) ->
@@ -113,10 +124,13 @@ public final class HolySenitySelfTest {
         }
         Step step = STEPS.get(index);
         int at = t % STEP_TICKS;
-        if (at == 0) server.execute(() -> setUp(index, player));
-        if (at == ACT / 2 && index == 2) minecraft.setScreen(new InventoryScreen(minecraft.player));
+        if (at == 0) {
+            minecraft.player.getRecipeBook().setOpen(RecipeBookType.CRAFTING, index < BOOK_STEPS);
+            server.execute(() -> setUp(index, player));
+        }
+        if (at == ACT / 2 && index == TOOLTIP_STEP) minecraft.setScreen(new InventoryScreen(minecraft.player));
         if (at == ACT) step.act().run(minecraft, player);
-        if (index == 2 && at > ACT / 2 && at <= CHECK) hover(minecraft);
+        if (index == TOOLTIP_STEP && at > ACT / 2 && at <= CHECK) hover(minecraft);
         if (at == CHECK) {
             server.execute(() -> {
                 boolean ok = step.expected().test(player);
@@ -135,28 +149,54 @@ public final class HolySenitySelfTest {
         player.setGameMode(GameType.SURVIVAL);
         player.setHealth(player.getMaxHealth());
         player.removeAllEffects();
-        if (index == 0) {
+        if (index < BOOK_STEPS) {
+            setUpBook(player, index == 0
+                ? List.of(Curse.RAGE, Curse.RAGE, Curse.RAGE, Curse.RAGE)
+                : List.of(Curse.RAGE, Curse.FEATHER, Curse.BOOM, Curse.FIRE));
+        } else if (index == BOOK_STEPS) {
+            player.closeContainer();
             player.getInventory().clearContent();
-            table = player.blockPosition().east(2);
-            player.level().setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
-            player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new CraftingMenu(id, inventory,
-                ContainerLevelAccess.create(p.level(), table)), Component.translatable("container.crafting")));
+            openTable(player);
             Item[] grid = {
                 totem(Curse.MORPHING), totem(Curse.VOID), totem(Curse.FIRE),
                 totem(Curse.VOID), Items.TOTEM_OF_UNDYING, totem(Curse.VOID),
                 totem(Curse.BOOM), totem(Curse.VOID), totem(Curse.FEATHER)};
             for (int i = 0; i < grid.length; i++) player.containerMenu.getSlot(1 + i).set(new ItemStack(grid[i]));
             player.containerMenu.broadcastChanges();
-        } else if (index == 2) {
+        } else if (index == TOOLTIP_STEP) {
             player.closeContainer();
             player.getInventory().selected = 0;
             moveHolyToHand(player);
-        } else if (index >= 3) {
+        } else if (index > TOOLTIP_STEP) {
             player.closeContainer();
             player.getInventory().clearContent();
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(holy()));
             player.invulnerableTime = 0;
         }
+    }
+
+    /** An open crafting table, with the middle, the four Void Totems and these corner totems in the inventory. */
+    private static void setUpBook(ServerPlayer player, List<Curse> corners) {
+        player.closeContainer();
+        player.getInventory().clearContent();
+        player.getInventory().add(new ItemStack(Items.TOTEM_OF_UNDYING));
+        for (int i = 0; i < 4; i++) player.getInventory().add(new ItemStack(totem(Curse.VOID)));
+        for (Curse corner : corners) player.getInventory().add(new ItemStack(totem(corner)));
+        player.server.getRecipeManager().byKey(RECIPE).ifPresent(recipe -> player.awardRecipes(List.of(recipe)));
+        openTable(player);
+    }
+
+    private static void openTable(ServerPlayer player) {
+        table = player.blockPosition().east(2);
+        player.level().setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
+        player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new CraftingMenu(id, inventory,
+            ContainerLevelAccess.create(p.level(), table)), Component.translatable("container.crafting")));
+    }
+
+    /** What clicking Holy Senity in the recipe book does. */
+    private static void placeFromBook(Minecraft minecraft) {
+        minecraft.level.getRecipeManager().byKey(RECIPE).ifPresent(recipe ->
+            minecraft.gameMode.handlePlaceRecipe(minecraft.player.containerMenu.containerId, recipe, false));
     }
 
     private static void moveHolyToHand(ServerPlayer player) {

@@ -2,12 +2,15 @@
   "type": "dungeontotems:holy_senity",
   "category": "equipment",
   "pattern": [
-    "CVC",
+    "FVB",
     "VTV",
-    "CVC"
+    "IVC"
   ],
   "key": {
-    "C": { "tag": "dungeontotems:holy_senity_corners" },
+    "F": { "item": "dungeontotems:feather_totem" },
+    "B": { "item": "dungeontotems:boom_totem" },
+    "I": { "item": "dungeontotems:fire_totem" },
+    "C": { "tag": "dungeontotems:curse_totems" },
     "V": { "item": "dungeontotems:void_totem" },
     "T": { "item": "minecraft:totem_of_undying" }
   },

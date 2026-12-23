@@ -831,22 +831,57 @@ public final class DungeonTotemsGameTests {
     @GameTest(template = EMPTY)
     public static void holySenityCraftsFromNineTotems(GameTestHelper helper) {
         var level = helper.getLevel();
-        check(helper, craft(level, Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.RAGE).is(TotemRegistries.TOTEMS.get(Curse.HOLY_SENITY).get()),
-            "the corners in one order should craft Holy Senity");
-        check(helper, craft(level, Curse.MORPHING, Curse.FIRE, Curse.FEATHER, Curse.BOOM).is(TotemRegistries.TOTEMS.get(Curse.HOLY_SENITY).get()),
-            "the corners in another order should craft it too");
-        check(helper, craft(level, Curse.FEATHER, Curse.FEATHER, Curse.FIRE, Curse.RAGE).isEmpty(), "two feathers should craft nothing");
-        check(helper, craft(level, Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.VOID).isEmpty(), "a fifth void should craft nothing");
+        Curse[] four = {Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.RAGE};
+        for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) for (int c = 0; c < 4; c++) {
+            if (a == b || a == c || b == c) continue;
+            Curse[] corners = {four[a], four[b], four[c], four[6 - a - b - c]};
+            check(helper, craft(level, corners).is(TotemRegistries.TOTEMS.get(Curse.HOLY_SENITY).get()),
+                "should craft Holy Senity with corners " + List.of(corners));
+        }
+        for (Curse[] corners : new Curse[][] {
+            {Curse.FEATHER, Curse.FEATHER, Curse.FIRE, Curse.RAGE},
+            {Curse.HUNGER, Curse.BOOM, Curse.FIRE, Curse.RAGE},
+            {Curse.FEATHER, Curse.HUNGER, Curse.FIRE, Curse.RAGE},
+            {Curse.FEATHER, Curse.BOOM, Curse.HUNGER, Curse.RAGE},
+            {Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.FIRE},
+            {Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.VOID},
+            {Curse.RAGE, Curse.RAGE, Curse.RAGE, Curse.RAGE}}) {
+            check(helper, craft(level, corners).isEmpty(), "should craft nothing with corners " + List.of(corners));
+        }
+        ItemStack undying = new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING);
+        check(helper, craft(level, totem(Curse.VOID), totem(Curse.VOID), four).isEmpty(), "the middle must be a vanilla totem");
+        check(helper, craft(level, undying, undying, four).isEmpty(), "the sides must be Void Totems");
         helper.succeed();
+    }
+
+    /** The recipe book lights up and fills the grid by this check, so it must ask for one of each too. */
+    @GameTest(template = EMPTY)
+    public static void holySenityRecipeBookNeedsOneOfEach(GameTestHelper helper) {
+        check(helper, bookCanCraft(helper, Curse.FEATHER, Curse.BOOM, Curse.FIRE, Curse.RAGE), "one of each should be craftable");
+        check(helper, !bookCanCraft(helper, Curse.RAGE, Curse.RAGE, Curse.RAGE, Curse.RAGE), "four curse totems should not be");
+        check(helper, !bookCanCraft(helper, Curse.FEATHER, Curse.BOOM, Curse.HUNGER, Curse.RAGE), "no Fire Totem should not be");
+        helper.succeed();
+    }
+
+    private static boolean bookCanCraft(GameTestHelper helper, Curse... corners) {
+        var contents = new net.minecraft.world.entity.player.StackedContents();
+        contents.accountStack(new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING));
+        for (int i = 0; i < 4; i++) contents.accountStack(totem(Curse.VOID));
+        for (Curse corner : corners) contents.accountStack(totem(corner));
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("dungeontotems", "holy_senity_totem");
+        return contents.canCraft(helper.getLevel().getRecipeManager().byKey(id).orElseThrow().value(), null);
     }
 
     /** The 3x3 grid: a vanilla totem in the middle, void on its sides, these four in the corners (reading order). */
     private static ItemStack craft(net.minecraft.server.level.ServerLevel level, Curse... corners) {
-        ItemStack voidTotem = new ItemStack(TotemRegistries.TOTEMS.get(Curse.VOID).get());
+        return craft(level, new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING), totem(Curse.VOID), corners);
+    }
+
+    private static ItemStack craft(net.minecraft.server.level.ServerLevel level, ItemStack middle, ItemStack side, Curse... corners) {
         List<ItemStack> grid = List.of(
-            totem(corners[0]), voidTotem.copy(), totem(corners[1]),
-            voidTotem.copy(), new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING), voidTotem.copy(),
-            totem(corners[2]), voidTotem.copy(), totem(corners[3]));
+            totem(corners[0]), side.copy(), totem(corners[1]),
+            side.copy(), middle, side.copy(),
+            totem(corners[2]), side.copy(), totem(corners[3]));
         var input = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, grid);
         return level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level)
             .map(recipe -> recipe.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
