@@ -70,6 +70,7 @@ public final class DeadlineCurses {
         if (!eater.hasEffect(TotemRegistries.ZOMBIFIED)) return;
         if (isGoldenApple(food) && eater.hasEffect(MobEffects.WEAKNESS)) {
             cure(eater, TotemRegistries.ZOMBIFIED, "zombified");
+            ZombieHunger.lift(eater);
         }
     }
 

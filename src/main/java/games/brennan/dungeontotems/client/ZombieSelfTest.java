@@ -3,6 +3,7 @@ package games.brennan.dungeontotems.client;
 import games.brennan.dungeontotems.Curse;
 import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.curse.Curses;
+import games.brennan.dungeontotems.curse.ZombieHunger;
 import games.brennan.dungeontotems.curse.ZombieGibberish;
 import games.brennan.dungeontotems.mixin.client.BookEditScreenAccess;
 import games.brennan.dungeontotems.registry.TotemRegistries;
@@ -195,7 +196,7 @@ public final class ZombieSelfTest {
             player -> !player.isUsingItem() && player.getInventory().getItem(0).getCount() == 1),
         new Step("rotten flesh is eaten", false, player -> { packed(player); hungry(player); put(player, 0, new ItemStack(Items.ROTTEN_FLESH)); },
             (minecraft, player) -> eat(minecraft),
-            player -> player.getInventory().getItem(0).isEmpty() && !player.hasEffect(MobEffects.HUNGER)),
+            player -> player.getInventory().getItem(0).isEmpty() && ZombieHunger.isOurs(player.getEffect(MobEffects.HUNGER))),
         new Step("suspicious stew: its effect, no food", false, player -> {
                 packed(player);
                 hungry(player);
