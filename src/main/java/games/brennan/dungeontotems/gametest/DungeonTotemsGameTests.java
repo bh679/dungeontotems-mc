@@ -377,6 +377,71 @@ public final class DungeonTotemsGameTests {
     }
 
     @GameTest(template = EMPTY)
+    public static void aRuleEndsTheMomentItsTotemIsPutAway(GameTestHelper helper) {
+        for (Curse curse : List.of(Curse.PACIFISM, Curse.MELON_DIET, Curse.RESTRAINT)) {
+            ServerPlayer player = holding(helper, curse);
+            tick(player, HeldCurses.CHECK_TICKS * 2);
+            check(helper, player.hasEffect(curse.effect()), curse + ": holding the totem should put its rule on");
+            player.setHealth(player.getMaxHealth());
+            // Put away and break the rule before the next look at the hands.
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            breakRule(helper, player, curse);
+            tick(player, 2);
+            check(helper, player.isAlive(), curse + ": a rule whose totem is put away can't kill");
+            check(helper, player.getHealth() == player.getMaxHealth(), curse + ": and costs nothing, health " + player.getHealth());
+            check(helper, !player.hasEffect(curse.effect()), curse + ": the rule should be over");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aBrokenRulePopsAnotherHeldTotem(GameTestHelper helper) {
+        for (Curse curse : List.of(Curse.PACIFISM, Curse.MELON_DIET, Curse.RESTRAINT)) {
+            ServerPlayer player = holding(helper, Curse.MORPHING);
+            Curses.apply(player, curse, 0, 400);
+            breakRule(helper, player, curse);
+            tick(player, 2);
+            check(helper, player.isAlive(), curse + ": the other totem should save you");
+            check(helper, player.getMainHandItem().isEmpty(), curse + ": and be used up");
+            check(helper, Curses.isSaved(player, Curse.MORPHING), curse + ": leaving its own curse");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aBrokenRulePopsAVanillaTotem(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        Curses.apply(player, Curse.PACIFISM, 0, 400);
+        breakRule(helper, player, Curse.PACIFISM);
+        tick(player, 2);
+        check(helper, player.isAlive(), "a Totem of Undying should save you from a broken vow");
+        check(helper, player.getOffhandItem().isEmpty(), "and be used up");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aBrokenRuleIgnoresANarrowTotem(GameTestHelper helper) {
+        ServerPlayer player = holding(helper, Curse.VOID);
+        Curses.apply(player, Curse.PACIFISM, 0, 400);
+        breakRule(helper, player, Curse.PACIFISM);
+        tick(player, 2);
+        check(helper, !player.isAlive(), "a Void Totem only saves from the void");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aHeldRuleTotemPopsBeforeAnyOther(GameTestHelper helper) {
+        ServerPlayer player = holding(helper, Curse.PACIFISM);
+        player.setItemInHand(InteractionHand.OFF_HAND, totem(Curse.MORPHING));
+        breakRule(helper, player, Curse.PACIFISM);
+        tick(player, 2);
+        expectRulePop(helper, player, Curse.PACIFISM);
+        check(helper, !player.getOffhandItem().isEmpty(), "the other totem is kept while the Pacifism totem is held");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
     public static void melonAndDrinksKeepTheMelonDiet(GameTestHelper helper) {
         ServerPlayer player = player(helper);
         Curses.apply(player, Curse.MELON_DIET, 0, 400);
@@ -2066,6 +2131,17 @@ public final class DungeonTotemsGameTests {
             helper.getLevel().setBlockAndUpdate(pos, fluid.defaultBlockState());
         }
         tick(player, 1);
+    }
+
+    /** Breaks {@code curse}'s rule: hurts a pig, eats bread or opens a barrel. */
+    private static void breakRule(GameTestHelper helper, ServerPlayer player, Curse curse) {
+        player.invulnerableTime = 0;
+        switch (curse) {
+            case PACIFISM -> helper.spawn(EntityType.PIG, 2, 1, 2).hurt(player.damageSources().playerAttack(player), 1.0F);
+            case MELON_DIET -> EventHooks.onItemUseFinish(player, new ItemStack(Items.BREAD), 0, ItemStack.EMPTY);
+            case RESTRAINT -> openBarrel(helper, player);
+            default -> throw new IllegalArgumentException(curse + " is not a rule curse");
+        }
     }
 
     /** Pops {@code curse}'s totem on the player. */

@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceKey;
 import games.brennan.dungeontotems.TotemUsers;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.BlockItem;
@@ -128,11 +129,20 @@ public final class RuleCurses {
         }
     }
 
+    /** Whether {@code source} is a broken rule's own damage (a broken vow, diet or restraint). */
+    public static boolean isRuleDamage(DamageSource source) {
+        return source.is(TotemRegistries.BROKEN_VOW) || source.is(TotemRegistries.BROKEN_DIET)
+            || source.is(TotemRegistries.BROKEN_RESTRAINT);
+    }
+
     /**
      * {@code player} broke {@code curse}'s rule: the held totem pops if there is one, otherwise the curse
-     * dooms you (which after a save leaves you on half a heart).
+     * dooms you (which after a save leaves you on half a heart, and which another held totem saves you
+     * from: {@code TotemTriggerEvents#saves}). Hands are read first, so a rule whose totem you have just
+     * put away is already over and breaking it costs nothing.
      */
     static void broke(LivingEntity player, Curse curse, ResourceKey<DamageType> cause) {
+        HeldCurses.update(player);
         ItemStack totem = HeldCurses.heldTotem(player, curse);
         if (totem != null) {
             TotemPop.popFromRule(player, totem, curse);
