@@ -1,5 +1,6 @@
 package games.brennan.dungeontotems;
 
+import games.brennan.dungeontotems.curse.RuleCurses;
 import games.brennan.dungeontotems.voidtotem.VoidRescue;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -61,6 +62,7 @@ public final class TotemTriggerEvents {
     static boolean saves(Curse curse, DamageSource source) {
         if (curse.isHoly()) return !source.is(DamageTypes.GENERIC_KILL);
         if (curse.isNarrow()) return curse.narrowlySaves(source);
-        return !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+        // A broken rule kills past invulnerability, but any whole totem still answers for it.
+        return RuleCurses.isRuleDamage(source) || !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 }
