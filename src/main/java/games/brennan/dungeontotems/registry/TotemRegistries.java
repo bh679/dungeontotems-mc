@@ -121,6 +121,10 @@ public final class TotemRegistries {
         () -> AttachmentType.<Map<String, Long>>builder(() -> Map.of())
             .serialize(Codec.unboundedMap(Codec.STRING, Codec.LONG)).build());
 
+    /** Game time until which your hits provoke nobody, after a totem changed your form; see {@code morph/PopGrace}. Not saved. */
+    public static final Supplier<AttachmentType<Long>> POP_GRACE_UNTIL = ATTACHMENTS.register("pop_grace_until",
+        () -> AttachmentType.builder(() -> 0L).build());
+
     /** Game time of your last hit, for Rage. */
     public static final Supplier<AttachmentType<Long>> LAST_HIT = ATTACHMENTS.register("last_hit",
         () -> AttachmentType.builder(() -> 0L).serialize(Codec.LONG).build());

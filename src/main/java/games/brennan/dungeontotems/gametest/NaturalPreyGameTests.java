@@ -1,15 +1,24 @@
 package games.brennan.dungeontotems.gametest;
 
+import games.brennan.dungeontotems.Curse;
 import games.brennan.dungeontotems.DungeonTotems;
 import games.brennan.dungeontotems.morph.MorphEvents;
 import games.brennan.dungeontotems.morph.Morphs;
+import games.brennan.dungeontotems.registry.TotemRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -24,6 +33,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class NaturalPreyGameTests {
 
     private static final String EMPTY = "empty";
+    private static final float LETHAL = 1000.0F;
+    private static final int SPAWN_INVULNERABLE_TICKS = 60;
+    /** High enough that Thorns always hits back. */
+    private static final int SURE_THORNS = 10;
+    /** One second into the 4 second grace, and just past its end. */
+    private static final int DURING_GRACE = 20;
+    private static final int AFTER_GRACE = 85;
 
     private NaturalPreyGameTests() {}
 
@@ -114,6 +130,64 @@ public final class NaturalPreyGameTests {
         Morphs.setForm(player, EntityType.IRON_GOLEM);
         check(helper, skeleton.getTarget() == player, "a skeleton keeps after an iron golem");
         helper.succeed();
+    }
+
+    /** Thorns answers the very blow the totem saved you from, after the save has calmed the zombie. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void thornsOnTheKillingBlowDoesNotProvoke(GameTestHelper helper) {
+        ServerPlayer player = holdingMorphing(helper);
+        ItemStack chestplate = new ItemStack(Items.DIAMOND_CHESTPLATE);
+        chestplate.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+            .getOrThrow(Enchantments.THORNS), SURE_THORNS);
+        player.setItemSlot(EquipmentSlot.CHEST, chestplate);
+        Mob zombie = helper.spawn(EntityType.ZOMBIE, 3, 1, 3);
+        zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(LETHAL);
+        zombie.setTarget(player);
+        zombie.doHurtTarget(player);
+        if (Morphs.formOf(player).orElse(null) == EntityType.IRON_GOLEM) { // zombies hunt those anyway
+            helper.succeed();
+            return;
+        }
+        check(helper, player.isAlive() && Morphs.formOf(player).isPresent(), "the totem should save and morph the player");
+        check(helper, zombie.getLastHurtByMob() == player, "Thorns should have hit the zombie back");
+        leftAlone(helper, zombie, player, "right after the pop");
+        helper.runAfterDelay(DURING_GRACE, () -> leftAlone(helper, zombie, player, "a second after the pop"));
+        helper.runAfterDelay(AFTER_GRACE, () -> {
+            leftAlone(helper, zombie, player, "once the grace ends");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void hitsJustAfterAPopAreForgivenLaterOnesAreNot(GameTestHelper helper) {
+        ServerPlayer player = holdingMorphing(helper);
+        player.hurt(player.damageSources().generic(), LETHAL);
+        Morphs.setForm(player, EntityType.COW); // whatever it rolled
+        Mob early = helper.spawn(EntityType.ZOMBIE, 6, 1, 6);
+        Mob late = helper.spawn(EntityType.ZOMBIE, 6, 1, 3);
+        helper.runAfterDelay(DURING_GRACE, () -> {
+            early.hurt(player.damageSources().playerAttack(player), 1.0F);
+            check(helper, early.getLastHurtByMob() == player, "the early hit should land");
+            leftAlone(helper, early, player, "hit a second after the pop");
+        });
+        helper.runAfterDelay(AFTER_GRACE, () -> {
+            leftAlone(helper, early, player, "hit during the grace, now over");
+            late.hurt(player.damageSources().playerAttack(player), 1.0F);
+            check(helper, !MorphEvents.ignoresMorphed(late, player), "a zombie hit after the grace fights back");
+            helper.succeed();
+        });
+    }
+
+    private static void leftAlone(GameTestHelper helper, Mob mob, ServerPlayer player, String when) {
+        check(helper, MorphEvents.ignoresMorphed(mob, player), "the zombie should hold no grudge " + when);
+        check(helper, mob.getTarget() != player, "the zombie should not be after the player " + when);
+    }
+
+    private static ServerPlayer holdingMorphing(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        for (int i = 0; i < SPAWN_INVULNERABLE_TICKS; i++) player.tick(); // only counts down spawn protection
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(TotemRegistries.TOTEMS.get(Curse.MORPHING).get()));
+        return player;
     }
 
     private static void ignores(GameTestHelper helper, EntityType<? extends Mob> type, ServerPlayer player,

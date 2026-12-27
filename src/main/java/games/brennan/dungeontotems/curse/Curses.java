@@ -3,6 +3,7 @@ package games.brennan.dungeontotems.curse;
 import games.brennan.dungeontotems.Curse;
 import games.brennan.dungeontotems.morph.MorphForm;
 import games.brennan.dungeontotems.morph.Morphs;
+import games.brennan.dungeontotems.morph.PopGrace;
 import games.brennan.dungeontotems.registry.TotemRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -40,6 +41,7 @@ public final class Curses {
         int amplifier = Math.max(curse.afterSaveAmplifier(count), current == null ? 0 : current.getAmplifier());
         int ticks = apply(player, curse, amplifier, curse.afterSaveTicks());
         if (ticks > 0) markSaved(player, curse, ticks);
+        if (curse == Curse.MORPHING || curse == Curse.ZOMBIFIED) PopGrace.start(player);
     }
 
     /** {@code curse} can't kill you for the next {@code ticks} (see {@link SavedCurseShield}). */
