@@ -51,7 +51,7 @@ public final class MorphEvents {
 
     /**
      * Monsters (and {@code #dungeontotems:ignores_morphed}: PlayerMob's echoes) leave a morphed player alone,
-     * unless the player hit them or they naturally hunt that animal ({@link NaturalPrey}: a zombie still goes
+     * unless the player hit them (not in the first seconds after a pop: {@link PopGrace}) or they naturally hunt that animal ({@link NaturalPrey}: a zombie still goes
      * for an iron golem, a guardian for a squid). Illagers (pillagers, vindicators, evokers) and sculk mobs
      * ({@code #dungeontotems:hunts_zombie_players}: the warden, Deeper Darker's) still hunt a Zombified player.
      */
@@ -67,7 +67,7 @@ public final class MorphEvents {
         if (!(attacker instanceof Enemy) && !attacker.getType().is(TotemRegistries.IGNORES_MORPHED)) return false;
         boolean hunter = attacker instanceof AbstractIllager || attacker.getType().is(TotemRegistries.HUNTS_ZOMBIE_PLAYERS);
         if (hunter && player.hasEffect(TotemRegistries.ZOMBIFIED)) return false;
-        if (attacker.getLastHurtByMob() == player) return false;
+        if (PopGrace.holdsGrudge(attacker, player)) return false;
         return !NaturalPrey.hunts(attacker, player, form);
     }
 
